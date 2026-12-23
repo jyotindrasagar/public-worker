@@ -1,0 +1,14 @@
+{
+ "app": "blender",
+ "kind": "blender",
+ "needs": "Blender",
+ "folder": "claude_studio",
+ "reload": "restart Blender",
+ "files": [
+  "__init__.py",
+  "plugin.json"
+ ],
+ "core": [
+  "door.py"
+ ]
+}
