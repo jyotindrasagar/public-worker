@@ -1,0 +1,9 @@
+[
+ {"name": "layers", "about": "The layer tree of the open document: id, kind, visibility, text.", "args": {"visible": {"type": "boolean"}}, "need": []},
+ {"name": "layer", "about": "One layer in full: bounds, blending, text style.", "args": {"id": {"type": "number"}}, "need": ["id"]},
+ {"name": "documents", "about": "Open documents.", "args": {}, "need": []},
+ {"name": "text", "about": "Change the words of a text layer; its style stays.", "args": {"id": {"type": "number"}, "text": {"type": "string"}}, "need": ["id", "text"]},
+ {"name": "show", "about": "Show or hide a layer.", "args": {"id": {"type": "number"}, "on": {"type": "boolean"}}, "need": ["id", "on"]},
+ {"name": "look", "about": "Save a picture of the document as it looks now, then open it with Read.", "args": {}, "need": [], "picture": "jpg"},
+ {"name": "export", "about": "Save a flat copy as png or jpg. Never overwrites.", "args": {"file": {"type": "string"}}, "need": ["file"]}
+]

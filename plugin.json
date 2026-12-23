@@ -1,0 +1,19 @@
+{
+ "app": "photoshop",
+ "kind": "cep",
+ "needs": "Adobe Photoshop",
+ "folder": "ClaudeStudio.photoshop",
+ "reload": "restart Photoshop",
+ "files": [
+  "CSXS/manifest.xml",
+  "host.jsx",
+  "commands.json",
+  "plugin.json"
+ ],
+ "core": [
+  "door.js",
+  "base.jsx",
+  "panel.html",
+  "status.html"
+ ]
+}
