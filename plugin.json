@@ -1,0 +1,7 @@
+{
+ "app": "premiere",
+ "kind": "cep",
+ "needs": "Adobe Premiere Pro",
+ "folder": "ClaudeStudio",
+ "files": ["CSXS/manifest.xml", "index.html", "studio.css", "studio.js", "logic.js", "live.js", "commands.cjs", "layout.cjs", "host.jsx", "preset.json", "voice.py", "plugin.json"]
+}
