@@ -8,6 +8,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+import ageing
 import kit
 
 
@@ -29,8 +30,8 @@ def studio(lo, hi):
 VIEWS = {"corner": (-35, 62), "front": (0, 90), "right": (90, 90), "back": (180, 90), "left": (-90, 90), "top": (0, 0.01), "low": (28, 97), "behind": (145, 62)}
 
 
-def sheet(name, path, views=("corner", "front", "right", "top"), wire=False, size=560, zoom=None):
-    """The model from several sides in one picture (reading order as in views). zoom: name of a part to fill the frame with."""
+def sheet(name, path, views=("corner", "front", "right", "top"), wire=False, size=560, zoom=None, clay=False):
+    """The model from several sides in one picture (reading order as in views). zoom: name of a part to fill the frame with. clay: all in one matt grey, to judge the shape."""
     obs = kit.visible(name); tmp = []
     for o in obs:
         me = kit.evaluated(o, True); n = bpy.data.objects.new("shot " + o.name, me); tmp.append((o.name, n))
@@ -42,8 +43,8 @@ def sheet(name, path, views=("corner", "front", "right", "top"), wire=False, siz
     lo, hi = kit.box_of(v.co for n in aim for v in n.data.vertices); flo = min(v.co.z for _, n in tmp for v in n.data.vertices); s, c, r, floor = studio(Vector((lo.x, lo.y, flo)) if not zoom else lo, hi); c = (lo + hi) / 2; r = (hi - lo).length / 2
     if zoom:
         floor.location.z = flo - lo.z
-    clay = line = None
-    if wire:
+    plain, clay = clay and not wire, None
+    if wire or plain:
         clay, line = bpy.data.materials.new("clay"), bpy.data.materials.new("line"); clay.use_nodes = line.use_nodes = True; clay.node_tree.nodes[0].inputs[0].default_value = (.75, .75, .75, 1); 
         for n in line.node_tree.nodes:
             if n.type == "BSDF_PRINCIPLED":
@@ -53,15 +54,22 @@ def sheet(name, path, views=("corner", "front", "right", "top"), wire=False, siz
                 n.inputs["Base Color"].default_value = (.7, .7, .7, 1); n.inputs["Roughness"].default_value = .8
     for _, n in tmp:
         s.collection.objects.link(n)
+        if plain:
+            n.data.materials.clear(); n.data.materials.append(clay)
         if wire:
             n.data.materials.clear(); n.data.materials.append(clay); n.data.materials.append(line); m = n.modifiers.new("w", "WIREFRAME"); m.thickness, m.use_replace, m.material_offset, m.use_even_offset, m.offset = r * .0028, False, 1, False, 1
+    if not clay and any(ageing.aged(n) for _, n in tmp):  # the quick engine cannot see edges and corners
+        cycles(s, 40); s.cycles.use_denoising = True; s.render.use_persistent_data = bpy.app.version != (5, 3, 0)
     cam = bpy.data.cameras.new("k"); cam.lens = 70; cam.clip_start, cam.clip_end = r * .01, r * 200; co = bpy.data.objects.new("k", cam); s.collection.objects.link(co); s.camera = co; s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = size, int(size * .8), 100; pics = []
     corners = [Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
     for v in views:
         if v not in VIEWS:
             raise kit.Bad(f"views are {' '.join(VIEWS)}")
         az, pol = (math.radians(a) for a in VIEWS[v]); d = Vector((math.sin(az) * math.sin(pol), -math.cos(az) * math.sin(pol), math.cos(pol))); q = (-d).to_track_quat("-Z", "Y"); co.rotation_euler = q.to_euler(); inv = q.to_matrix().transposed(); P = [inv @ (p - c) for p in corners]; tx, ty = 18 / 70 * .9, 18 / 70 * .8 * .88
-        co.location = c + d * max(max(abs(p.x) / tx + p.z, abs(p.y) / ty + p.z) for p in P); s.render.filepath = os.path.join(os.path.dirname(path), f"_{v}.png"); bpy.ops.render.render(write_still=True, scene=s.name)
+        co.location = c + d * max(max(abs(p.x) / tx + p.z, abs(p.y) / ty + p.z) for p in P)
+        if co.location.z < floor.location.z + lo.z + r * .06 and d.z <= 0:  # never from under the floor
+            co.location.z = floor.location.z + lo.z + r * .06; co.rotation_euler = (c - co.location).to_track_quat("-Z", "Y").to_euler()
+        s.render.filepath = os.path.join(os.path.dirname(path), f"_{v}.png"); bpy.ops.render.render(write_still=True, scene=s.name)
         im = bpy.data.images.load(s.render.filepath); a = np.empty(len(im.pixels), np.float32); im.pixels.foreach_get(a); pics.append(a.reshape(im.size[1], im.size[0], 4)); os.remove(s.render.filepath)
     cols = 2 if len(pics) > 1 else 1; rows = math.ceil(len(pics) / cols); h, w = pics[0].shape[:2]; big = np.ones((rows * h, cols * w, 4), np.float32)
     for i, a in enumerate(pics):
@@ -95,7 +103,8 @@ def safe(n):
     return "".join(c if c.isalnum() else "_" for c in n).strip("_")
 
 
-def unwrap(o, margin=.004):
+def unwrap(o, margin=.01):
+    """margin .01 leaves 10 to 20 pixels between pieces at 2K: enough that colours do not run into each other in the distance."""
     bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.context.view_layer.objects.active = o
     while o.data.uv_layers:
         o.data.uv_layers.remove(o.data.uv_layers[0])
@@ -135,7 +144,7 @@ def cycles(s, samples):
 
 def bake(s, o, res, folder, base):
     """Colour, normal, and occlusion/roughness/metal packed into one picture, the way Unreal wants them."""
-    dev = cycles(s, 1); s.render.bake.margin = max(4, res // 128); s.render.bake.use_selected_to_active = False; mats = [m for m in o.data.materials if m]; got = {}
+    fine = any(m.get("kit aged") for m in o.data.materials if m); dev = cycles(s, 64 if fine else 1); s.render.bake.margin = max(4, res // 128); s.render.bake.use_selected_to_active = False; mats = [m for m in o.data.materials if m]; got = {}
 
     def target(im):
         for m in mats:
@@ -168,9 +177,10 @@ def bake(s, o, res, folder, base):
         for x in mats:  # colour times strength, scaled into 0-1
             p = next(n for n in x.node_tree.nodes if n.type == "BSDF_PRINCIPLED"); k = min(1, p.inputs["Emission Strength"].default_value); c = p.inputs["Emission Color"].default_value; p.inputs["Emission Color"].default_value = (*[v * k for v in c[:3]], 1)
         e, _ = channel("Emission Color", True); e[..., 3] = 1; got["E"] = os.path.join(folder, f"T_{base}_E.png"); write(e, got["E"])
-    n = image("n", False); target(n); bpy.ops.object.bake(type="NORMAL", normal_space="TANGENT"); N = arr(n); N[..., 3] = 1; got["N"] = os.path.join(folder, f"T_{base}_N.png"); write(N, got["N"], False)
+    s.cycles.samples = 64 if fine else 16; n = image("n", False); target(n); bpy.ops.object.bake(type="NORMAL", normal_space="TANGENT"); N = arr(n); N[..., 3] = 1; got["N"] = os.path.join(folder, f"T_{base}_N.png"); write(N, got["N"], False)
     D = N.copy(); D[..., 1] = 1 - D[..., 1]; got["N_unreal"] = os.path.join(folder, f"T_{base}_N_DirectX.png"); write(D, got["N_unreal"], False)
-    s.cycles.samples = 48; ao = image("ao", False); target(ao); bpy.ops.object.bake(type="AO"); A = arr(ao); orm = np.dstack([A[..., 0], r[..., 0], m[..., 0], np.ones((res, res), np.float32)]); got["ORM"] = os.path.join(folder, f"T_{base}_ORM.png"); write(orm, got["ORM"], False)
+    lo, hi = kit.box_of(v.co for v in o.data.vertices); w = bpy.data.worlds.new("Kit bake"); s.world = w; w.light_settings.distance = (hi - lo).length * .2  # corners and gaps, not the far side of the thing
+    s.cycles.samples = 128; ao = image("ao", False); target(ao); bpy.ops.object.bake(type="AO"); A = arr(ao); orm = np.dstack([A[..., 0], r[..., 0], m[..., 0], np.ones((res, res), np.float32)]); got["ORM"] = os.path.join(folder, f"T_{base}_ORM.png"); write(orm, got["ORM"], False)
     return got, dev, em
 
 

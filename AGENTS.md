@@ -20,7 +20,8 @@ You are the **lead** of this module: Claude Code, Muse Code, or another app conn
 
 ## Creative apps (Claude Studio)
 - Reach the apps through the `studio_*` tools: `studio_connect` first, then `studio_help` and `studio_do`.
-- 3D: `studio_model_help`, `studio_model`, then always `studio_model_look` before saying it is done.
+- 3D: `studio_model_help`, `studio_model`, then always `studio_model_look` before saying it is done. Finished pictures and camera moves: `studio_model_shot`;
+  rebuilding from a photo: `studio_model_match`.
 - Colour: `studio_color_plan`, look at the sheet, then `studio_color_apply`. Never invent a look the user has not taught or asked for.
 - DaVinci means DaVinci Resolve Studio; the free version is not supported.
 - Before writing a script for an app, read its lines in `docs/API-TRAPS.md`; add new traps there.
@@ -53,6 +54,11 @@ You are the **lead** of this module: Claude Code, Muse Code, or another app conn
 - Skill files: `Learned/Skill files/<name>/SKILL.md` (start from `templates/skill.md`), then `python -m worker_module.workspace link` so every
   chat finds it. 3D styles: `Learned/3D scenes/` (from `templates/scene.py`). After changing files there by hand:
   `python -m worker_module.workspace save "<what>"`; `notes_save` and `effect_save` do that themselves.
+
+## Getting better in rounds (anything that is looked at or listened to)
+- Before the first try, write down what must be true: four to six lines anyone can answer yes or no.
+- One change per round, the biggest fault first; start from the last good version, not from the last failed one.
+- The same fault twice after two different fixes: do that part another way. After three rounds show it and say what is still off.
 
 ## Always
 - Before starting a big or spoken request, restate it as a short structured list (goal, parts, order, what was

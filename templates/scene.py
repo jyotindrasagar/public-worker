@@ -1,5 +1,6 @@
 """Your own scenes. Copy this file to Learned/3D scenes/<style>.py; Claude offers them as studio_scene in the next chat.
-Each function builds its scene into an empty one. Every argument after `scene` is a knob that can be changed per render."""
+Each function builds its scene into an empty one. Every argument after `scene` is a knob that can be changed per render.
+Ready to use: looks.py (studios, lights, plates), shots.py (rig, frame, move, fog, ground), scatter.py, ageing.py (rust, moss, snow on a material), graph.py (nodes)."""
 
 import bpy
 

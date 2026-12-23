@@ -3,11 +3,11 @@ import json, os, sys, traceback
 import bpy
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here); job = json.load(open(sys.argv[sys.argv.index("--") + 1], encoding="utf-8")); out = {}
 try:
-    import kit, finish
+    import kit, finish, match
     if job.get("new"):
         bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, args in job["do"]:
-        out[name] = getattr(kit if hasattr(kit, name) else finish, name)(**args)
+        out[name] = getattr(next(m for m in (kit, finish, match) if hasattr(m, name)), name)(**args)
     if job.get("save"):
         os.makedirs(os.path.dirname(job["save"]), exist_ok=True); bpy.ops.wm.save_as_mainfile(filepath=job["save"], compress=True); out["file"] = job["save"]
 except Exception as e:

@@ -155,8 +155,11 @@ Don't swarm steps that depend on each other.
   `studio_do premiere|davinci sounds` puts them on free audio tracks. Look at the picture first: a whoosh needs
   movement, a hit needs something that lands.
 - **3D (`studio_model*`, `studio_nodes`, Blender):** `studio_model_help` once, then `studio_model` with short lines, one part each; look with
-  `studio_model_look` after every round and judge by eye; `edit` sends only changed lines. `studio_model_export` does UVs, baking and
-  glb/fbx for Unreal. Node setups (geometry nodes, procedural materials) are written with `model/graph.py`; `studio_nodes` looks any node up.
+  `studio_model_look` after every round and judge by eye (`clay` first, for the shape); `edit` sends only changed lines. Materials take their
+  age as keys (wear, dirt, rust, stain, moss, dust, wet, snow), `scatter` puts many things on a surface, `land` makes ground.
+  `studio_model_shot` renders a finished picture or movie: ready lights, camera moves, fog, layers for After Effects; its `check` says in
+  numbers what is weak. `studio_model_match` finds the camera of a photo and puts the model next to it. `studio_model_export` does UVs,
+  baking and glb/fbx for Unreal. In scenes of your own the same pieces are `model/shots.py` (rig, frame, move, fog, judge), `scatter.py`, `ageing.py`. Node setups (geometry nodes, procedural materials) are written with `model/graph.py`; `studio_nodes` looks any node up.
 - **Colour (`studio_color_*`, local, Premiere and DaVinci Studio):** `studio_color_plan` measures the shots on the open timeline and
   works out one exact correction each so neighbours match; it changes nothing and returns a before/after sheet. Judge the sheet by
   eye, then `studio_color_apply`. It has no style of its own: looks and targets come from the user or their notes.

@@ -79,7 +79,7 @@ def slab(name, x, y, z, r, bevel=.02, mat=None, col=None, stand=False, segs=5):
 # ---------- rendering ----------
 def quality(scene, width=1920, height=1080, samples=128, bounces=32, alpha=False, view="Standard"):
     dev = finish.cycles(scene, samples); r, c = scene.render, scene.cycles; r.resolution_x, r.resolution_y, r.resolution_percentage = width, height, 100; c.use_adaptive_sampling, c.adaptive_threshold = True, .015; c.use_denoising = True; c.denoising_input_passes = "RGB_ALBEDO_NORMAL"
-    c.max_bounces = c.transmission_bounces = bounces; c.transparent_max_bounces, c.glossy_bounces, c.diffuse_bounces = 24, 12, 4; c.sample_clamp_indirect = 6; c.sample_clamp_direct = 0; c.blur_glossy = .3; r.film_transparent = alpha; c.film_transparent_glass = alpha; r.use_persistent_data = True
+    c.max_bounces = c.transmission_bounces = bounces; c.transparent_max_bounces, c.glossy_bounces, c.diffuse_bounces = 24, 12, 4; c.sample_clamp_indirect = 6; c.sample_clamp_direct = 0; c.blur_glossy = .3; r.film_transparent = alpha; c.film_transparent_glass = alpha; r.use_persistent_data = bpy.app.version != (5, 3, 0)  # 5.3.0 can turn materials black with it; 5.3.1 is fixed
     scene.view_settings.view_transform = view; r.image_settings.file_format = "PNG"; r.image_settings.color_mode = "RGBA" if alpha else "RGB"; r.image_settings.color_depth = "16" if alpha else "8"; return dev
 
 

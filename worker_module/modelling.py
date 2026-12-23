@@ -37,7 +37,7 @@ def live(call) -> bool:
 
 
 def _in_blender(call, code: str, why: str):
-    head = f"import sys, importlib\nif {str(KIT)!r} not in sys.path: sys.path.insert(0, {str(KIT)!r})\nimport graph, kit\nimportlib.reload(graph); importlib.reload(kit)\n"
+    head = f"import sys, importlib\nif {str(KIT)!r} not in sys.path: sys.path.insert(0, {str(KIT)!r})\nimport graph, ageing, scatter, kit\n[importlib.reload(m) for m in (graph, ageing, scatter, kit)]\n"
     return call("blender", "code", {"code": head + code, "why": why})
 
 
@@ -79,12 +79,12 @@ def build(call, text: str, edit: str, file: str, why: str) -> dict:
     return {**(r.get("edit") or r["build"]), "file": r["file"]}
 
 
-def look(call, name: str, views: list[str], wire: bool, zoom: str, file: str) -> dict:
+def look(call, name: str, views: list[str], wire: bool, zoom: str, file: str, clay: bool = False) -> dict:
     f, mine = _copy(call, file)
     out = LOGS / "looks" / f"{int(time.time() * 1000)}.jpg"
     out.parent.mkdir(parents=True, exist_ok=True)
     try:
-        return headless([["sheet", {"name": name, "path": str(out), "wire": wire, "zoom": zoom or None, **({"views": views} if views else {})}]], f)["sheet"]
+        return headless([["sheet", {"name": name, "path": str(out), "wire": wire, "clay": clay, "zoom": zoom or None, **({"views": views} if views else {})}]], f)["sheet"]
     finally:
         if mine:
             Path(f).unlink(missing_ok=True)
@@ -126,6 +126,52 @@ def scenes() -> dict:
     return out
 
 
+def match(call, name: str, reference: str, points: list, camera: dict, light: str, clay: bool, lens: float, file: str, picture: str = "") -> dict:
+    """The model through the camera of a reference picture, next to it; or any picture next to it."""
+    out = LOGS / "looks" / f"match-{int(time.time() * 1000)}.jpg"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if not Path(reference).is_file():
+        raise ValueError(f"no picture at {reference}")
+    if picture:
+        return headless([["side_by_side", {"reference": reference, "picture": picture, "path": str(out)}]])["side_by_side"]
+    f, mine = _copy(call, file)
+    try:
+        return headless([["match", {"name": name, "reference": reference, "path": str(out), "points": points or None, "camera": camera or None, "light": light, "clay": clay, "lens": lens or None}]], f)["match"]
+    finally:
+        if mine:
+            Path(f).unlink(missing_ok=True)
+
+
+def words(name: str) -> dict:
+    """A table of names and what they mean from model/shots.py (RIGS, MOVES), read without Blender."""
+    tree = ast.parse((KIT / "shots.py").read_text(encoding="utf-8"))
+    return next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == name)
+
+
+def shot(call, name: str, out: str, light: str, move: str, seconds: float, amount: float, stage: dict, width: int, height: int, samples: int, fps: int, hand: float, layers: bool, file: str) -> dict:
+    """A finished picture or movie of a model, rendered in a second Blender; returns at once."""
+    for kind, given in (("RIGS", light), ("MOVES", move)):
+        if given not in words(kind):
+            raise ValueError(f"no {given}. There is: " + "; ".join(f"{k} ({v})" for k, v in words(kind).items()))
+    frames = max(1, round(seconds * fps))
+    folder = workspace.path(out, "renders")
+    folder.mkdir(parents=True, exist_ok=True)
+    f, mine = _copy(call, file)
+    tag = "".join(c if c.isalnum() or c in " -_" else "_" for c in f"{name} {light}" + (f" {move}" if frames > 1 else "")).strip()
+    model = {"name": name, "move": move, "amount": amount or None, "fps": fps, "hand": hand, "stage": {"light": light, **stage}}
+    return _start({"scene": tag, "model": model, "copy": f if mine else "", "w": width, "h": height, "samples": samples, "frames": frames, "layers": layers, "exr": False}, folder, f if mine or file else "")
+
+
+def _start(job: dict, folder: Path, blend: str = "") -> dict:
+    n = job["scene"]
+    (folder / f"{n}.done.json").unlink(missing_ok=True)  # an earlier render's answer
+    f = folder / f"{n}.job.json"
+    f.write_text(json.dumps({**job, "folder": str(folder)}), encoding="utf-8")
+    with open(folder / f"{n}.log", "w", encoding="utf-8") as log:
+        subprocess.Popen([str(blender()), "-b", "--factory-startup", *([blend] if blend else []), "-P", str(KIT / "render.py"), "--", str(f)], stdout=log, stderr=log, creationflags=NOWIN)
+    return {"started": n, "folder": str(folder), "next": "ask studio_3d_status with this folder"}
+
+
 def render(scene: str, out: str, knobs: dict, width: int, height: int, samples: int, frames: int, layers: bool, exr: bool) -> dict:
     """Starts a render of a ready scene and returns at once; ask status(out) how far it is."""
     known = scenes()
@@ -137,12 +183,7 @@ def render(scene: str, out: str, knobs: dict, width: int, height: int, samples: 
         raise ValueError(f"{scene} has no loop yet: use frames 1. Scenes that loop: {', '.join(n for n, k in known.items() if k['loops'])}")
     folder = workspace.path(out, "renders")
     folder.mkdir(parents=True, exist_ok=True)
-    job = folder / f"{scene}.job.json"
-    (folder / f"{scene}.done.json").unlink(missing_ok=True)  # an earlier render's answer
-    job.write_text(json.dumps({"scene": scene, "file": known[scene]["file"], "knobs": knobs, "w": width, "h": height, "samples": samples, "frames": frames, "layers": layers, "exr": exr, "folder": str(folder)}), encoding="utf-8")
-    with open(folder / f"{scene}.log", "w", encoding="utf-8") as log:
-        subprocess.Popen([str(blender()), "-b", "--factory-startup", "-P", str(KIT / "render.py"), "--", str(job)], stdout=log, stderr=log, creationflags=NOWIN)
-    return {"started": scene, "folder": str(folder), "next": "ask studio_3d_status with this folder"}
+    return _start({"scene": scene, "file": known[scene]["file"], "knobs": knobs, "w": width, "h": height, "samples": samples, "frames": frames, "layers": layers, "exr": exr}, folder)
 
 
 def status(folder: str) -> dict:

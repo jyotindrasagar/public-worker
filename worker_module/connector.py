@@ -343,16 +343,38 @@ def studio_model(text: str, why: str, edit: str = "", file: str = "") -> dict:
 
 @server.tool()
 def studio_model_help() -> str:
-    """The modeling language: shapes, steps, materials, groups. About 60 lines."""
+    """The modeling language: shapes, steps, scatter, land, materials and their age. About 60 lines."""
     s = (modelling.KIT / "kit.py").read_text(encoding="utf-8")
     return s[s.index("    model Desk lamp"):s.index("One line, one part")] + s[s.index('HELP = """') + 10:s.index('"""\n\nPRESETS')]
 
 
 @server.tool()
-def studio_model_look(name: str, views: list[str] | None = None, wire: bool = False, zoom: str = "", file: str = "") -> dict:
+def studio_model_look(name: str, views: list[str] | None = None, wire: bool = False, zoom: str = "", clay: bool = False, file: str = "") -> dict:
     """A picture of a model from several sides (corner, front, right, back, left, top, low, behind). Open it with Read and judge it
-    before going on. wire: shows the mesh. zoom: a part to fill the frame with."""
-    return modelling.look(_call, name, views or [], wire, zoom, file)
+    before going on. clay: all in plain grey, to judge the shape first. wire: shows the mesh. zoom: a part to fill the frame with."""
+    return modelling.look(_call, name, views or [], wire, zoom, file, clay)
+
+
+@server.tool(description="A finished picture or movie of a model in good light, rendered in the background (then ask studio_3d_status: it also says what is weak in the picture). "
+             "light: " + "; ".join(f"{k} ({v})" for k, v in modelling.words("RIGS").items()) + ". move (with seconds above 0): " + "; ".join(f"{k} ({v})" for k, v in modelling.words("MOVES").items())
+             + ". side: where the camera stands, 0 front, 90 right; up: degrees above level; fill: part of the picture it takes; lens: 24-35 dramatic, 50 natural, 80+ for boxy products; "
+             "across: -1 to 1, .33 puts it on a third and leaves room for text; fstop: 2.8 blurs what is behind; floor: a colour, auto or none; visibility: metres until fog hides things; hand: 0 to 1, a hand-held camera. "
+             "layers: ProRes movies for After Effects and Premiere. out: a name (goes into the work folder) or a full path.")
+def studio_model_shot(name: str, out: str, light: str = "product", move: str = "hold", seconds: float = 0, amount: float = 0, side: float = 30, up: float = 12, fill: float = .72,
+                      lens: float = 60, across: float = 0, fstop: float = 0, floor: str = "auto", brightness: float = 1, visibility: float = 0, hand: float = 0, width: int = 1920, height: int = 1080,
+                      samples: int = 128, fps: int = 24, layers: bool = False, file: str = "") -> dict:
+    stage = {"side": side, "height": up, "fill": fill, "lens": lens, "across": across, "fstop": fstop or None, "floor": floor, "level": brightness, "visibility": visibility or None}
+    return modelling.shot(_call, name, out, light, move, seconds, amount, stage, width, height, samples, fps, hand, layers, file)
+
+
+@server.tool()
+def studio_model_match(reference: str, name: str = "", points: list | None = None, camera: dict | None = None, light: str = "three", clay: bool = False, lens: float = 0, picture: str = "", file: str = "") -> dict:
+    """Rebuild something from a photo. First build the big shapes at real size, then give points: four or more (six is better) of
+    [[x, y, z] in the model in metres, [px, py] in the photo from its top left corner]. The camera of the photo is worked out and the model shown
+    through it next to the photo, its outline drawn on the photo, with what differs most. Fix the biggest difference, call again with the camera
+    from the answer, three rounds at most; a difference that stays needs another way of building, not more nudging. picture: compare any
+    finished picture with the reference instead."""
+    return modelling.match(_call, name, reference, points or [], camera or {}, light, clay, lens, file, picture)
 
 
 @server.tool()
@@ -378,10 +400,11 @@ if SCENES := modelling.scenes():  # only where the user has scenes of their own
                      frames: int = 1, layers: bool = False, exr: bool = False) -> dict:
         return modelling.render(scene, out, knobs or {}, width, height, samples, frames, layers, exr)
 
-    @server.tool()
-    def studio_3d_status(folder: str) -> dict:
-        """How far the renders in a folder are, and their files when done."""
-        return modelling.status(folder)
+
+@server.tool()
+def studio_3d_status(folder: str) -> dict:
+    """How far the renders in a folder are, and their files when done."""
+    return modelling.status(folder)
 
 
 @server.tool()

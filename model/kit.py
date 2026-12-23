@@ -14,7 +14,6 @@ the model; building it again replaces only that collection. HELP below is the wh
 """
 
 import ast
-import json
 import math
 import operator
 import re
@@ -23,23 +22,29 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
+import ageing
+import scatter as spread
 from graph import knob
 
 HELP = """LINES  model Name | units m,cm,mm,in | let a = 3 | material NAME PRESET key=value.. | part = shape .. | step .. | group g = a b c | at.. | copies..
 SHAPES box x y z [r=corner radius seen from above] | cyl r h [r2=top radius] [segs] | tube outer inner h | sphere r | ico r detail | torus R r | plane x y
   lathe r,z r,z ..  (spun around z) | extrude h x,y x,y .. [round=] (outline pushed up) | loft z,w,d,r z,w,d,r .. (rounded rectangles joined; r=w/2 gives circles)
+  land x y height [seed=] [size= of the hills] [kind=hills|mountains|dunes] [res=160] (ground with relief, solid below)
   sweep r x,y,z x,y,z .. [smooth=1] [flat=w,h] (tube or bar along a path) | text "words" size depth [font=path] | import path | copy part
+  scatter part part.. on part [count=100 | density= per m2] [size=.8,1.2] [slope=60 steepest ground] [gap= between them] [tilt= degrees] [follow=1 leans with the ground]
+    [sink=] [patchy=0-1 clumps] [clump= their size] [seed=]   (the scattered parts or groups themselves disappear)
 STEPS  at x y z | rot x y z (degrees) | scale s or x y z | on part [gap] (stands on its top) | bevel w [segs=3] [angle=30] | subsurf n | shell t (inwards; -t outwards)
   cut SHAPE.. at=x,y,z [at=..] [rot=] or cut part | add SHAPE.. or add part | keep part (intersection) | panel top|bottom|front|back|left|right inset depth
   mirror x [y] [z] (around the model's middle) | array n dx dy dz | radial n [axis=z] (around the model's middle) | twist deg [axis] | bend deg [axis] | taper f [axis]
   noise strength size | smooth deg | flat | mat NAME | hide      (cut, add, keep: hide=0 leaves the other part visible)
 GROUP  steps at, rot, scale, on, copies n dx dy dz, radial n (linked copies: change one, all follow)
-MATERIAL presets: steel brushed aluminium gold copper chrome iron plastic rubber paint wood darkwood leather fabric concrete stone ceramic glass skin emit
-  keys: color=#hex color2=#hex metal rough bump scale (size of the grain) glow alpha tex=folder (a PBR texture set)"""
+MATERIAL presets: steel brushed aluminium gold copper brass chrome iron plastic rubber paint wood darkwood leather fabric concrete stone ceramic glass skin emit
+  keys: color=#hex color2=#hex metal rough bump scale (size of the grain) glow alpha tex=folder (a PBR texture set)
+  age, each 0-1: wear (bare edges) dirt (corners) rust stain (runs) moss dust wet (1 = puddles) snow vary (between copies); wear_color=#hex and so on; patch= size of the patches"""
 
-PRESETS = {  # colour, second colour, metal, rough, bump, grain scale, kind of grain
-    "steel": ("#8f9499", "#7f848a", 1, .32, .02, 60, "noise"), "brushed": ("#a3a6aa", "#8b8f94", 1, .38, .05, 90, "lines"), "aluminium": ("#c9ccd0", "#bcc0c5", 1, .3, .02, 70, "noise"),
-    "gold": ("#e0b04f", "#cf9a38", 1, .22, .01, 40, "noise"), "copper": ("#c8744a", "#a85a35", 1, .3, .02, 40, "noise"), "chrome": ("#dfe2e5", "#dfe2e5", 1, .06, 0, 40, "noise"), "iron": ("#4a4744", "#5a4636", 1, .62, .18, 22, "noise"),
+PRESETS = {  # metals as bright as measured (bare metal is never darker than 180 of 255); colour, second colour, metal, rough, bump, grain scale, kind of grain
+    "steel": ("#c4c7c7", "#b7babb", 1, .32, .02, 60, "noise"), "brushed": ("#cfd1d2", "#b9bcbe", 1, .36, .05, 90, "lines"), "aluminium": ("#f2f3f3", "#e6e7e8", 1, .3, .02, 70, "noise"),
+    "gold": ("#ffe29b", "#f8d888", 1, .2, .01, 40, "noise"), "copper": ("#efb698", "#e2a283", 1, .28, .02, 40, "noise"), "brass": ("#f4e4ad", "#e8d598", 1, .27, .02, 40, "noise"), "chrome": ("#d6d8d9", "#d6d8d9", 1, .05, 0, 40, "noise"), "iron": ("#2f2d2b", "#26231f", 0, .5, .18, 22, "noise"),
     "plastic": ("#2b2d31", "#2b2d31", 0, .42, .01, 120, "noise"), "rubber": ("#17181a", "#1d1e20", 0, .82, .05, 160, "noise"), "paint": ("#b8412c", "#b03c28", 0, .34, .01, 80, "noise"),
     "wood": ("#a8774a", "#7d5230", 0, .52, .08, 9, "wood"), "darkwood": ("#4b2e1e", "#2f1c12", 0, .45, .08, 9, "wood"), "leather": ("#5a3524", "#452619", 0, .55, .22, 130, "cells"), "fabric": ("#6d7480", "#5c626d", 0, .92, .25, 260, "weave"),
     "concrete": ("#8d8a85", "#76736e", 0, .88, .2, 7, "noise"), "stone": ("#77716a", "#5a554f", 0, .8, .35, 5, "cells"), "ceramic": ("#ece8e0", "#e6e1d8", 0, .16, .005, 20, "noise"), "glass": ("#f4f8f8", "#f4f8f8", 0, .02, 0, 20, "noise"),
@@ -268,6 +273,30 @@ def sweep(bm, prof, pts):
     skin(bm, rings)
 
 
+def land(bm, s, u):
+    """Ground from noise: rolling hills, ridged mountains or wind-blown dunes; flat below, so it is a solid."""
+    from mathutils import noise
+    x, y, h = (s.num(i) * u for i in range(3)); kind = s.k.get("kind", ["hills"])[-1]; res = int(max(8, min(400, s.key("res", 160)))); big = (s.key("size", 0) or 0) * u or max(x, y) / 3; sd = (s.key("seed", 0) or 0) * 17.31; nx, ny = (res, max(8, round(res * y / x))) if x >= y else (max(8, round(res * x / y)), res)
+    if kind not in ("hills", "mountains", "dunes"):
+        raise Bad("land is hills, mountains or dunes")
+
+    def up(px, py):
+        v = Vector((px / big + sd, py / big - sd, sd * .7))
+        if kind == "mountains":
+            w = v * .55; return noise.ridged_multi_fractal(w, 1.15, 2.05, 6, .95, 1.5) * .8 + noise.fractal(w * .6, 1.0, 2.0, 3) * .9
+        if kind == "dunes":
+            w = noise.fractal(v * .7, 1.0, 2.0, 3); a = (px / big * 2.2 + w * 1.3) % 1.0; t = a / .70 if a < .70 else (1 - a) / .30; return (t * t * (1.9 - .9 * t) - max(0, t - .93) * .8) * (.75 + w * .5)
+        return noise.fractal(v, 1.05, 2.0, 6)
+    H = [[up(x * (i / nx - .5), y * (j / ny - .5)) for i in range(nx + 1)] for j in range(ny + 1)]; lo, hi = min(map(min, H)), max(map(max, H)); base = h * .15; top = [[bm.verts.new((x * (i / nx - .5), y * (j / ny - .5), base + h * (H[j][i] - lo) / max(hi - lo, 1e-9))) for i in range(nx + 1)] for j in range(ny + 1)]
+    for j in range(ny):
+        for i in range(nx):
+            bm.faces.new((top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]))
+    rim = [top[0][i] for i in range(nx + 1)] + [top[j][nx] for j in range(1, ny + 1)] + [top[ny][i] for i in range(nx - 1, -1, -1)] + [top[j][0] for j in range(ny - 1, 0, -1)]; low = [bm.verts.new((v.co.x, v.co.y, 0)) for v in rim]
+    for a in range(len(rim)):
+        b = (a + 1) % len(rim); bm.faces.new((rim[b], rim[a], low[a], low[b]))
+    bm.faces.new(low[::-1])
+
+
 def text_mesh(s, u):
     c = bpy.data.curves.new("kit text", "FONT"); c.body = s.a[0].strip('"'); c.size, c.extrude = s.num(1, 10) * u, s.num(2, 1) * u / 2; c.align_x = "CENTER"
     if "font" in s.k:
@@ -322,13 +351,15 @@ def shape(s, u, find, centred=False):
         sweep(bm, _rr(f[0] * u, f[1] * u, min(r, f[0] * u / 2 * .99, f[1] * u / 2 * .99)) if f else ring(segs or 16, r), pts)
     elif k == "text":
         bm.from_mesh(text_mesh(s, u))
+    elif k == "land":
+        land(bm, s, u)
     elif k in ("copy", "import"):
         if k == "copy":
             me = evaluated(find(s.a[0])); bm.from_mesh(me); bpy.data.meshes.remove(me)
         else:
             bm.from_mesh(load(s.a[0].strip('"')))
     else:
-        raise Bad(f"unknown shape '{k}'. Shapes: box cyl tube sphere ico torus plane lathe extrude loft sweep text import copy")
+        raise Bad(f"unknown shape '{k}'. Shapes: box cyl tube sphere ico torus plane lathe extrude loft sweep land text import copy scatter")
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-7); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     if centred:
         lo, hi = box_of(v.co for v in bm.verts); bmesh.ops.translate(bm, verts=bm.verts, vec=-(lo + hi) / 2)
@@ -391,7 +422,23 @@ def rgb(h):
     return (*[c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in v], 1)
 
 
+KEYS = ("color", "color2", "metal", "rough", "bump", "scale", "glow", "alpha", "tex", "patch") + ageing.KEYS
+
+
 def material(name, preset, keys, tag):
+    """One of the presets with its keys, then its age on top."""
+    odd = [k for k in keys if k not in KEYS]
+    if odd:
+        raise Bad(f"a material has no {', '.join(odd)}. Keys: {' '.join(KEYS)}")
+    m = plain(name, preset, keys, tag); old = ageing.wanted(keys, lambda v: number(str(v), {}))
+    if old:
+        tint = {k[:-6]: keys[k].strip('"') for k in keys if k.endswith("_color")}; [rgb(c) for c in tint.values()]; ageing.add(m, old, tint)
+        if "patch" in keys:
+            m["kit patch"] = number(keys["patch"], {})
+    return m
+
+
+def plain(name, preset, keys, tag):
     if preset not in PRESETS:
         raise Bad(f"no material called {preset}. Presets: {' '.join(PRESETS)}; or define it with `material {preset} plastic color=#...`")
     c1, c2, metal, rough, bump, grain, kind = PRESETS[preset]; num = lambda k, d: number(str(keys.get(k, d)), {})
@@ -508,7 +555,11 @@ class Build:
             self.root.matrix_world = home
         for o in self.tools.objects:
             o.hide_render = True; o.hide_viewport = True
-        bpy.context.view_layer.update()
+        bpy.context.view_layer.update(); old = [m for m in self.mats.values() if m.get("kit aged")]
+        if old:  # patches of dirt and rust in proportion to the whole thing
+            lo, hi = self.corners(self.root); big = (hi - lo).length / 1.7; [ageing.size(m, m["kit patch"] * self.u if "kit patch" in m else big) for m in old]
+            for o in [o for o in self.col.objects if o.type == "MESH" and ageing.aged(o)]:
+                me = evaluated(o); ageing.thin(o, me, next(m.get("kit patch", 0) * self.u for m in old if m.name in o.data.materials) or big); bpy.data.meshes.remove(me)
         for m in [m for n, m in self.mats.items() if n not in self.used]:
             bpy.data.materials.remove(m)
 
@@ -560,7 +611,34 @@ class Build:
             t = one.copy(); t.transform(Matrix.Translation(Vector([x * self.u for x in (s.vec(a) + [0, 0, 0])[:3]])) @ R); bm.from_mesh(t); bpy.data.meshes.remove(t)
         me = bpy.data.meshes.new(label); bm.to_mesh(me); bm.free(); bpy.data.meshes.remove(one); t = self.new(label, me, self.tools); t.display_type = "WIRE"; t["kit helper"] = 1; t.parent = o; return t
 
+    def scattered(self, name, s):
+        if "on" not in s.a or len(s.a) < 3:
+            raise Bad("scatter wants: scatter part part.. on part")
+        i = s.a.index("on"); ground = self.find(s.a[i + 1]); things, k, u = [], s.key, self.u; lengths = {x: k(x) * u for x in ("gap", "sink", "clump") if x in s.k}; n = k("count", 100)
+        odd = [x for x in s.k if x not in ("count", "density", "size", "slope", "gap", "tilt", "follow", "sink", "patchy", "clump", "seed")]
+        if odd:
+            raise Bad(f"scatter has no {', '.join(odd)}")
+        if ground.type != "MESH":
+            raise Bad(f"{s.a[i + 1]} is a group: scatter on one part")
+        if n > 20000:
+            raise Bad("at most 20000 in a model, where copies become real mesh; for more use scatter() in a scene of your own")
+        bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+        for x in s.a[:i]:
+            t = self.find(x); mesh = [t] if t.type == "MESH" else [c for c in t.children_recursive if c.type == "MESH" and not c.get("kit helper")]; turned = t.matrix_basis.to_3x3().to_4x4(); base = turned @ t.matrix_world.inverted(); fit = [(c, base @ c.matrix_world) for c in mesh]
+            low = min((M @ v.co).z for c, M in fit for v in c.evaluated_get(dg).data.vertices); things.append([(c, Matrix.Translation((0, 0, -low)) @ M) for c, M in fit])  # as modelled, standing on its lowest point
+            for c in mesh:
+                c.hide_render = True; c.hide_viewport = True; c["kit helper"] = 1
+        o = self.new(name, bpy.data.meshes.new(name)); spread.scatter(name, ground, things, count=n, density=k("density", 0), size=s.vec(s.k["size"][-1]) if "size" in s.k else (.8, 1.2), slope=k("slope", 60), tilt=k("tilt", 0), follow=k("follow", 0), patchy=k("patchy", 0), seed=int(k("seed", 0)), real=True, onto=o, **lengths)
+        for m in dict.fromkeys(m for one in things for c, _ in one for m in c.data.materials):
+            o.data.materials.append(m)
+        return o
+
     def part(self, name, steps):
+        if steps[0].name == "scatter":
+            self.parts[name] = self.scattered(name, steps[0])
+            if len(steps) > 1:
+                raise Bad("scatter takes no steps; change the parts it scatters")
+            return
         o = self.new(name, shape(steps[0], self.u, self.find)); self.parts[name] = o; u, angle, matted = self.u, 35, False
         if steps[0].name == "copy":
             src = self.find(steps[0].a[0]); o.matrix_local = src.matrix_local.copy(); [o.data.materials.append(m) for m in src.data.materials]; matted = bool(src.data.materials)
@@ -615,14 +693,14 @@ class Build:
         d = {"top": (0, 0, 1), "bottom": (0, 0, -1), "front": (0, -1, 0), "back": (0, 1, 0), "left": (-1, 0, 0), "right": (1, 0, 0)}.get(s.a[0])
         if not d:
             raise Bad("panel wants top, bottom, front, back, left or right")
-        bm = bmesh.new(); bm.from_mesh(o.data); bm.normal_update(); f = [x for x in bm.faces if x.normal.dot(Vector(d)) > .95]
+        bm = bmesh.new(); bm.from_mesh(o.data); bm.normal_update(); best = max((x.normal.dot(Vector(d)) for x in bm.faces), default=0); f = [x for x in bm.faces if x.normal.dot(Vector(d)) > max(.95, best - 5e-4)]  # the flat side only, not the start of a rounded corner
         if not f:
             raise Bad(f"nothing faces {s.a[0]}")
         bmesh.ops.inset_region(bm, faces=f, thickness=number(s.a[1], s.names) * self.u, use_even_offset=True); r = bmesh.ops.inset_region(bm, faces=f, thickness=1e-6, use_even_offset=True); depth = number(s.a[2], s.names) * self.u
         bmesh.ops.translate(bm, verts=list({v for x in f for v in x.verts}), vec=Vector(d) * -depth); bm.to_mesh(o.data); bm.free()
 
     def group(self, name, steps):
-        e = self.new(name, None); e.empty_display_size = .03; self.parts[name] = e; mem = [self.find(n) for n in steps[0].members]
+        e = self.new(name, None); e.empty_display_size = .03; self.parts[name] = e; mem = [self.find(n) for n in steps[0].members]; bpy.context.view_layer.update()  # or the last step of each member would be forgotten
         for o in mem:
             m = o.matrix_local.copy(); o.parent = e; o.matrix_local = m
         for s in steps[1:]:
@@ -681,9 +759,48 @@ def visible(name):
 
 
 # ---------- checking ----------
+def flicker(trees):
+    """Two parts with a face in exactly the same place, looking the same way: they fight for every pixel and flicker when anything moves."""
+    out, floor = [], min((x[2].z for x in trees), default=0)
+    for i, (n, t, lo, hi, _) in enumerate(trees):
+        for m, t2, lo2, hi2, _ in trees[i + 1:]:
+            if any(lo[k] > hi2[k] + 1e-5 or lo2[k] > hi[k] + 1e-5 for k in range(3)):
+                continue
+            hit = 0
+            for a, b in ((t, t2), (t2, t)):
+                for pts, nor in a.faces[:4000]:
+                    mid = sum(pts, Vector()) / len(pts)
+                    if nor.z < -.99 and mid.z < floor + 1e-5:  # the underside it stands on: nobody sees it
+                        continue
+                    for q in [mid] + [mid.lerp(p, .8) for p in pts[:8]]:
+                        r = b.tree.find_nearest(q, 2e-5)
+                        if r[0] is not None and r[1].dot(nor) > .9995 and b.inside(r[2], q):
+                            hit += 1; break
+            if hit:
+                out.append(f"{n} and {m} have faces in the same place ({hit}): they will flicker; move one by a hair or let it stick out")
+    return out[:6]
+
+
+class Faces:
+    """A finished part, ready to be asked what is near a point."""
+
+    def __init__(self, bm):
+        from mathutils.bvhtree import BVHTree
+        self.tree = BVHTree.FromBMesh(bm); self.faces = sorted((([v.co.copy() for v in f.verts], f.normal.copy()) for f in bm.faces if f.calc_area() > 1e-8), key=lambda x: -len(x[0])); bm.faces.ensure_lookup_table(); self.outlines = [[v.co.copy() for v in f.verts] if f.calc_area() > 1e-8 else None for f in bm.faces]
+
+    def inside(self, i, q):
+        """Really within the face, not just at its border."""
+        P = self.outlines[i]
+        if not P:
+            return False
+        d = min(((a + (b - a) * max(0, min(1, (q - a).dot(b - a) / max((b - a).length_squared, 1e-18)))) - q).length for a, b in zip(P, P[1:] + P[:1])); return d > 1e-5
+
+    def __getattr__(self, k):
+        return getattr(self.tree, k)
+
+
 def check(name):
     """Facts a modeller would look for. Small lists; empty when all is well."""
-    from mathutils.bvhtree import BVHTree
     obs = visible(name); rows, trees, tris, bad = {}, [], 0, []; root = next(o for o in bpy.data.collections[name].objects if o.get("kit root")); inv = root.matrix_world.inverted(); all_pts = []
     for o in obs:
         me = evaluated(o, True); me.transform(inv); bm = bmesh.new(); bm.from_mesh(me); bm.normal_update()
@@ -703,15 +820,16 @@ def check(name):
             say.append("inside out")
         if say:
             bad.append(f"{o.name}: " + ", ".join(say))
-        rows[o.name] = {"size": [round(x, 4) for x in hi - lo], "tris": t}; trees.append((o.name, BVHTree.FromBMesh(bm), lo, hi, [v.co.copy() for v in bm.verts][::max(1, len(bm.verts) // 200)])); bm.free(); bpy.data.meshes.remove(me)
+        rows[o.name] = {"size": [round(x, 4) for x in hi - lo], "tris": t}; trees.append((o.name, Faces(bm), lo, hi, [v.co.copy() for v in bm.verts][::max(1, len(bm.verts) // 200)])); bm.free(); bpy.data.meshes.remove(me)
     gap = .0015
     touch = {n: set() for n, *_ in trees}
     for i, (n, t, lo, hi, vs) in enumerate(trees):
         for m, t2, lo2, hi2, vs2 in trees[i + 1:]:
             if all(lo[k] - gap <= hi2[k] and lo2[k] - gap <= hi[k] for k in range(3)):
-                near = bool(t.overlap(t2)) or any((q := t2.find_nearest(v, gap))[0] is not None for v in vs) or any(t.find_nearest(v, gap)[0] is not None for v in vs2)
+                near = bool(t.overlap(t2.tree)) or any((q := t2.find_nearest(v, gap))[0] is not None for v in vs) or any(t.find_nearest(v, gap)[0] is not None for v in vs2)
                 if near or all(lo[k] >= lo2[k] and hi[k] <= hi2[k] for k in range(3)) or all(lo2[k] >= lo[k] and hi2[k] <= hi[k] for k in range(3)):
                     touch[n].add(m); touch[m].add(n)
+    bad += flicker(trees)
     left, islands = set(touch), []
     while left:
         st, seen = [left.pop()], set()

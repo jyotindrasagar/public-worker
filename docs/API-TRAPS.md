@@ -16,4 +16,12 @@ Read the lines of an app before writing a script for it.
 - After Effects: `app.effects` rebuilds the whole list on every read; store it once (thousands of plugins here).
 - Illustrator: `exportFile` to SVG makes the open document that SVG; use `exportForScreens`.
 - Blender: after a script opens a file, look the window up again before `undo_push`.
+- Blender: `matrix_world` and `matrix_local` are old until `view_layer.update()`; reading them right after setting a place gives the last one.
+- Blender 5: animation curves are in `bpy_extras.anim_utils.action_get_channelbag_for_slot(action, slot).fcurves`; geometry node inputs are
+  `modifier.properties.inputs.<Socket_N>.value` (then `update_tag()`); the compositor is `scene.compositing_node_group`; set `image_settings.media_type` before `file_format`.
+- Blender: the quick engine (EEVEE) cannot see the Bevel and Ambient Occlusion (inside) nodes: anything with edge masks needs Cycles or baking.
+- Blender: 16-bit pictures load as linear light, 8-bit ones as shown; turn the first into sRGB before measuring.
+- Blender: "Geometry to Instance" makes one instance per wire: join parts first. Selections on a big single face count for the whole face: mask the points afterwards.
+- Blender 5.3: a sky with `sun_disc` on now lights the scene too; switch it off when a Sun lamp is there. 5.3.0 can turn materials black when
+  `use_persistent_data` is on (fixed in 5.3.1).
 - Media Encoder skips an empty start of a timeline, which shifted preview markers; the plugin now names the range and restores in/out.
