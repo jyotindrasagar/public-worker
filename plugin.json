@@ -1,0 +1,9 @@
+{
+ "app": "davinci",
+ "kind": "resolve",
+ "needs": "DaVinci Resolve",
+ "folder": "com.workermodule.studio",
+ "reload": "reopen Claude Studio in DaVinci",
+ "files": ["manifest.xml", "package.json", "main.js", "preload.js", "resolve.js", "commands.cjs", "plugin.json"],
+ "from": { "premiere": ["index.html", "studio.css", "studio.js", "logic.js", "live.js", "layout.cjs", "voice.py"] }
+}

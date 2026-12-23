@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BlackmagicDesign>
+    <Plugin>
+        <Id>com.workermodule.studio</Id>
+        <Name>Claude Studio</Name>
+        <Version>1.0</Version>
+        <Description>Player and markers, and the connection to Claude</Description>
+        <FilePath>main.js</FilePath>
+    </Plugin>
+</BlackmagicDesign>
