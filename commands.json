@@ -1,0 +1,9 @@
+[
+ {"name": "artboards", "about": "The artboards: name, size, position.", "args": {}, "need": []},
+ {"name": "layers", "about": "The layers and how much is on them.", "args": {}, "need": []},
+ {"name": "items", "about": "Artwork, by layer or words in its name or text: type, bounds, fill, stroke.", "args": {"layer": {"type": "string"}, "query": {"type": "string"}, "limit": {"type": "number"}}, "need": []},
+ {"name": "selection", "about": "The selected artwork.", "args": {}, "need": []},
+ {"name": "text", "about": "Change the words of a text item (id from items); its style stays.", "args": {"id": {"type": "string"}, "text": {"type": "string"}}, "need": ["id", "text"]},
+ {"name": "look", "about": "Save a picture of an artboard (number from 1, default the active one), then open it with Read.", "args": {"artboard": {"type": "number"}}, "need": [], "picture": "png"},
+ {"name": "export", "about": "Save an artboard as png or svg. Never overwrites.", "args": {"file": {"type": "string"}, "artboard": {"type": "number"}}, "need": ["file"]}
+]

@@ -1,0 +1,19 @@
+{
+ "app": "illustrator",
+ "kind": "cep",
+ "needs": "Adobe Illustrator",
+ "folder": "ClaudeStudio.illustrator",
+ "reload": "restart Illustrator",
+ "files": [
+  "CSXS/manifest.xml",
+  "host.jsx",
+  "commands.json",
+  "plugin.json"
+ ],
+ "core": [
+  "door.js",
+  "base.jsx",
+  "panel.html",
+  "status.html"
+ ]
+}

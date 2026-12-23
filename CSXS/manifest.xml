@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.workermodule.illustrator" ExtensionBundleVersion="1.0.0" ExtensionBundleName="Claude Studio for Illustrator">
+  <ExtensionList><Extension Id="com.workermodule.illustrator.link" Version="1.0.0"/><Extension Id="com.workermodule.illustrator.status" Version="1.0.0"/></ExtensionList>
+  <ExecutionEnvironment>
+    <HostList><Host Name="ILST" Version="[14.0,99.9]"/></HostList>
+    <LocaleList><Locale Code="All"/></LocaleList>
+    <RequiredRuntimeList><RequiredRuntime Name="CSXS" Version="9.0"/></RequiredRuntimeList>
+  </ExecutionEnvironment>
+  <DispatchInfoList><Extension Id="com.workermodule.illustrator.link"><DispatchInfo>
+    <Resources><MainPath>./panel.html</MainPath>
+      <CEFCommandLine><Parameter>--enable-nodejs</Parameter><Parameter>--mixed-context</Parameter></CEFCommandLine></Resources>
+    <Lifecycle><AutoVisible>false</AutoVisible><StartOn><Event>com.adobe.csxs.events.ApplicationInitialized</Event><Event>com.adobe.csxs.events.ApplicationActivate</Event><Event>applicationActivate</Event><Event>documentAfterActivate</Event><Event>com.adobe.csxs.events.AppOnline</Event></StartOn></Lifecycle>
+    <UI><Type>Custom</Type><Geometry><Size><Height>1</Height><Width>1</Width></Size></Geometry></UI>
+  </DispatchInfo></Extension>
+  <Extension Id="com.workermodule.illustrator.status"><DispatchInfo>
+    <Resources><MainPath>./status.html</MainPath>
+      <CEFCommandLine><Parameter>--enable-nodejs</Parameter><Parameter>--mixed-context</Parameter></CEFCommandLine></Resources>
+    <Lifecycle><AutoVisible>true</AutoVisible></Lifecycle>
+    <UI><Type>Panel</Type><Menu>Claude Studio</Menu><Geometry><Size><Height>240</Height><Width>280</Width></Size><MinSize><Height>90</Height><Width>180</Width></MinSize></Geometry></UI>
+  </DispatchInfo></Extension></DispatchInfoList>
+</ExtensionManifest>
