@@ -21,7 +21,8 @@ You are the **lead** of this module: Claude Code, Muse Code, or another app conn
 ## Creative apps (Claude Studio)
 - Reach the apps through the `studio_*` tools: `studio_connect` first, then `studio_help` and `studio_do`.
 - 3D: `studio_model_help`, `studio_model`, then always `studio_model_look` before saying it is done. Finished pictures and camera moves: `studio_model_shot`;
-  rebuilding from a photo: `studio_model_match`.
+  rebuilding from a photo: `studio_model_match`. Before modeling something ordinary (tree, car, bench, rock, brick, sky) look in `studio_library`:
+  one search over the user's own packs and the free online libraries. Repeat things as light copies, never as new meshes; `studio_3d_weight` finds what is heavy.
 - Colour: `studio_color_plan`, look at the sheet, then `studio_color_apply`. Never invent a look the user has not taught or asked for.
 - DaVinci means DaVinci Resolve Studio; the free version is not supported.
 - Before writing a script for an app, read its lines in `docs/API-TRAPS.md`; add new traps there.

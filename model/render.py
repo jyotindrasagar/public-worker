@@ -3,8 +3,9 @@ camera move. A still, a movie, or a movie in layers. The answer lands next to th
 import glob, importlib.util, json, os, subprocess, sys, time
 import bpy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from looks import *
-import shots
+import assets, library, shots, toon
 j = json.load(open(sys.argv[sys.argv.index("--") + 1], encoding="utf-8")); n, d, t = j["scene"], j["folder"], time.time(); out, things, moving = {}, None, j["frames"] > 1
+library.HOME = j.get("library") or library.HOME
 if j.get("copy") and os.path.exists(j["copy"]):  # made only for this render, and read by now
     os.remove(j["copy"])
 if j.get("model"):  # the .blend with the model is open already
@@ -13,7 +14,11 @@ if j.get("model"):  # the .blend with the model is open already
         shots.move(s, k["move"], j["frames"] / k["fps"], k["amount"], k["fps"], hand=k["hand"], things=things); gone = shots.leaves(s, things)
         if gone is not None:
             out["note"] = f"part of it leaves the picture at {gone} s: use a smaller fill or amount"
-    s.frame_start, s.frame_end = 1, j["frames"]
+    if k.get("look", "real") != "real":
+        toon.dress(s, things, k["look"], side=k["stage"].get("side", 30) - 45, **k.get("drawn", {}))
+    s.frame_start, s.frame_end = 1, j["frames"]; sharp = assets.sharpen(s, [1, max(1, j["frames"] // 2), j["frames"]] if moving else None, j.get("most", "8k"))
+    if sharp:
+        out["library"] = {**sharp, "from": "Powered by Poly Haven, ambientCG and your own libraries"}
 else:
     spec = importlib.util.spec_from_file_location("own_scenes", j["file"]); own = importlib.util.module_from_spec(spec); spec.loader.exec_module(own)
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; o = getattr(own, n)(s, **j["knobs"]); quality(s, j["w"], j["h"], j["samples"], bounces=40)

@@ -159,7 +159,13 @@ Don't swarm steps that depend on each other.
   age as keys (wear, dirt, rust, stain, moss, dust, wet, snow), `scatter` puts many things on a surface, `land` makes ground.
   `studio_model_shot` renders a finished picture or movie: ready lights, camera moves, fog, layers for After Effects; its `check` says in
   numbers what is weak. `studio_model_match` finds the camera of a photo and puts the model next to it. `studio_model_export` does UVs,
-  baking and glb/fbx for Unreal. In scenes of your own the same pieces are `model/shots.py` (rig, frame, move, fog, judge), `scatter.py`, `ageing.py`. Node setups (geometry nodes, procedural materials) are written with `model/graph.py`; `studio_nodes` looks any node up.
+  baking and glb/fbx for Unreal. In scenes of your own the same pieces are `model/shots.py` (rig, frame, move, fog, judge), `scatter.py`, `ageing.py`.
+  More words of the language: `building` (whole houses), `clay` (organic shapes), `asset NAME` and `tex=NAME` (libraries). `look=toon` or `ink` draws instead.
+- **3D libraries (`studio_library`):** one search over everything: Blender's asset libraries and packs on this PC, texture and sky folders
+  (`config/library.local.yaml`), Poly Haven and ambientCG. Look at the preview, use the name. Library things stay in their own files and are only pointed
+  at, so projects stay small; sharpness and detail are chosen when rendering, by distance. `get=` hands the files to another app.
+- **Heavy scenes (`studio_3d_weight`):** works on any Blender project of the user. Reports what weighs most; `fix` only does what cannot change
+  the picture (equal meshes become one, like Alt+D). Node setups (geometry nodes, procedural materials) are written with `model/graph.py`; `studio_nodes` looks any node up.
 - **Colour (`studio_color_*`, local, Premiere and DaVinci Studio):** `studio_color_plan` measures the shots on the open timeline and
   works out one exact correction each so neighbours match; it changes nothing and returns a before/after sheet. Judge the sheet by
   eye, then `studio_color_apply`. It has no style of its own: looks and targets come from the user or their notes.

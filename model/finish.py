@@ -33,14 +33,15 @@ VIEWS = {"corner": (-35, 62), "front": (0, 90), "right": (90, 90), "back": (180,
 def sheet(name, path, views=("corner", "front", "right", "top"), wire=False, size=560, zoom=None, clay=False):
     """The model from several sides in one picture (reading order as in views). zoom: name of a part to fill the frame with. clay: all in one matt grey, to judge the shape."""
     obs = kit.visible(name); tmp = []
+    import shots  # here, because it needs this file itself
     for o in obs:
-        me = kit.evaluated(o, True); n = bpy.data.objects.new("shot " + o.name, me); tmp.append((o.name, n))
+        tmp.append((o.name, kit.stand_in(o)))
     if not tmp:
         raise kit.Bad("nothing to look at")
     aim = [n for k, n in tmp if not zoom or k == zoom or k.startswith(zoom)]
     if not aim:
         raise kit.Bad(f"no part called {zoom}")
-    lo, hi = kit.box_of(v.co for n in aim for v in n.data.vertices); flo = min(v.co.z for _, n in tmp for v in n.data.vertices); s, c, r, floor = studio(Vector((lo.x, lo.y, flo)) if not zoom else lo, hi); c = (lo + hi) / 2; r = (hi - lo).length / 2
+    first = {o.name: o for o in obs}; lo, hi = shots.bounds([first[k] for k, n in tmp if n in aim]); flo = shots.bounds(obs)[0].z; s, c, r, floor = studio(Vector((lo.x, lo.y, flo)) if not zoom else lo, hi); c = (lo + hi) / 2; r = (hi - lo).length / 2
     if zoom:
         floor.location.z = flo - lo.z
     plain, clay = clay and not wire, None
@@ -54,11 +55,13 @@ def sheet(name, path, views=("corner", "front", "right", "top"), wire=False, siz
                 n.inputs["Base Color"].default_value = (.7, .7, .7, 1); n.inputs["Roughness"].default_value = .8
     for _, n in tmp:
         s.collection.objects.link(n)
+        if kit.light(n):  # shared by all its copies: left as it is
+            continue
         if plain:
             n.data.materials.clear(); n.data.materials.append(clay)
         if wire:
             n.data.materials.clear(); n.data.materials.append(clay); n.data.materials.append(line); m = n.modifiers.new("w", "WIREFRAME"); m.thickness, m.use_replace, m.material_offset, m.use_even_offset, m.offset = r * .0028, False, 1, False, 1
-    if not clay and any(ageing.aged(n) for _, n in tmp):  # the quick engine cannot see edges and corners
+    if not clay and any(ageing.aged(n) for _, n in tmp if n.type == "MESH"):  # the quick engine cannot see edges and corners
         cycles(s, 40); s.cycles.use_denoising = True; s.render.use_persistent_data = bpy.app.version != (5, 3, 0)
     cam = bpy.data.cameras.new("k"); cam.lens = 70; cam.clip_start, cam.clip_end = r * .01, r * 200; co = bpy.data.objects.new("k", cam); s.collection.objects.link(co); s.camera = co; s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = size, int(size * .8), 100; pics = []
     corners = [Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
@@ -84,7 +87,15 @@ def write(a, path, colour=True):
 # ---------- finished copies ----------
 def solid(name, join=True):
     """Finished mesh copies with every step applied, ready to unwrap: one object, or one per part."""
-    root = next(o for o in bpy.data.collections[name].objects if o.get("kit root")); inv = root.matrix_world.inverted(); out = [bpy.data.objects.new(o.name, kit.evaluated_in(o, inv)) for o in kit.visible(name)]  # measured here: another scene does not know these parts
+    root = next(o for o in bpy.data.collections[name].objects if o.get("kit root")); inv = root.matrix_world.inverted(); own_files = [o for o in kit.visible(name) if o.instance_collection]; many = [o for o in kit.visible(name) if o.get("kit copies")]
+    if own_files:
+        raise kit.Bad(f"{', '.join(o.name for o in own_files[:4])}: library things keep their own files and textures. Give the other app those (studio_library, get) and export the rest: hide them first")
+    for o in many:  # only here copies become mesh
+        n, t = kit.copies(o)
+        if t > 3_000_000:
+            raise kit.Bad(f"{o.name} would become {t:,} triangles. Export one of the things and scatter it in the other app, or use fewer")
+        kit.knob(o.modifiers["Scatter"], "Real", True)
+    bpy.context.view_layer.update(); out = [bpy.data.objects.new(o.name, kit.evaluated_in(o, inv)) for o in kit.visible(name)]  # measured here: another scene does not know these parts
     s = bpy.data.scenes.new("Kit export"); bpy.context.window.scene = s
     for n in out:
         s.collection.objects.link(n)

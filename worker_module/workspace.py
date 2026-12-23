@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .config import MODULE_ROOT, load_yaml
 
-PLACES = {"projects": "Projects", "renders": "Renders", "exports": "Exports", "training": "Training", "sounds": "Sounds", "tests": "Self tests"}
+PLACES = {"projects": "Projects", "renders": "Renders", "exports": "Exports", "training": "Training", "sounds": "Sounds", "tests": "Self tests", "library": "Library"}
 
 
 LEARNED = {"notes": "", "effects": "Effects", "skills": "Skill files", "scenes": "3D scenes"}  # notes: the vault is the folder itself

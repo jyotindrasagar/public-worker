@@ -22,6 +22,12 @@ Read the lines of an app before writing a script for it.
 - Blender: the quick engine (EEVEE) cannot see the Bevel and Ambient Occlusion (inside) nodes: anything with edge masks needs Cycles or baking.
 - Blender: 16-bit pictures load as linear light, 8-bit ones as shown; turn the first into sRGB before measuring.
 - Blender: "Geometry to Instance" makes one instance per wire: join parts first. Selections on a big single face count for the whole face: mask the points afterwards.
+- Blender: `libraries.load`: the list given to `data_to` is filled with the things themselves; pass a copy if the names are needed later. The open file cannot be loaded from.
+- Blender: "Instance on Points" takes one wire: join the variants first, then `Pick Instance`. A linked object keeps its place in its own file: set the wrapper's `instance_offset`.
+- Blender: linked copies (Alt+D) that carry modifiers are calculated once each; a collection shown many times is not.
+- Blender: `scene.ray_cast` gets slow with thousands of copies; a small Workbench picture with transparent film is a faster mask. Primitives store their faces in random order: compare meshes without it.
+- Blender: a photographed sky at 16K takes 2 GB on the graphics card. In a world, direction to picture is x = -cos, y = sin of the picture's angle.
+- Blender: Grease Pencil line `radius` comes out about as wide as the whole line. Shader to RGB works only in EEVEE.
 - Blender 5.3: a sky with `sun_disc` on now lights the scene too; switch it off when a Sun lamp is there. 5.3.0 can turn materials black when
   `use_persistent_data` is on (fixed in 5.3.1).
 - Media Encoder skips an empty start of a timeline, which shifted preview markers; the plugin now names the range and restores in/out.

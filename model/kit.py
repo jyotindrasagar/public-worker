@@ -20,9 +20,14 @@ import re
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
 import ageing
+import assets
+import building
+import clay
+import library
 import scatter as spread
 from graph import knob
 
@@ -31,6 +36,12 @@ SHAPES box x y z [r=corner radius seen from above] | cyl r h [r2=top radius] [se
   lathe r,z r,z ..  (spun around z) | extrude h x,y x,y .. [round=] (outline pushed up) | loft z,w,d,r z,w,d,r .. (rounded rectangles joined; r=w/2 gives circles)
   land x y height [seed=] [size= of the hills] [kind=hills|mountains|dunes] [res=160] (ground with relief, solid below)
   sweep r x,y,z x,y,z .. [smooth=1] [flat=w,h] (tube or bar along a path) | text "words" size depth [font=path] | import path | copy part
+  asset NAME [variant=a] (a tree, car, bench.. found with studio_library; only at rot scale on array radial hide after it; it stays in its own file and weighs nothing here)
+  building w d [floors=3] [style=city|brick|modern|industrial|house|plain] [roof=flat|gable|hip|shed] [shop=1] [balcony=0-1] [lit=0-1 windows with light] [storey=] [bay= width of a window field]
+    [plan=L|U|x,y/x,y/..] [pitch=] [chimney=n] [seed=] (a group of NAME.wall .trim .frame .glass .door .roof .metal .lamp; dress it with `material NAME.wall brick tex=..`, or `material wall ..` for all)
+  clay [detail=100 up to 320] [melt= how far shapes flow together] then steps that shape it, organic things: | ball x,y,z r | egg x,y,z rx,ry,rz [rot=] | limb r,r2,.. x,y,z x,y,z .. (along a soft line, thick to thin)
+    | block x,y,z w,d,h [soft=] [rot=] | ring x,y,z R r [axis=] | dig SHAPE.. | slice x,y,z nx,ny,nz (cut flat, off where n points) | ridge height width x,y,z .. | crease depth width x,y,z .. (lines on the surface near these points)
+    | gyroid cell thick (flowing lattice) | relax n | grain strength size [kind=rough|rock|bark|scales|wrinkle|soft]; both=1 mirrors left and right, melt= per step. Big masses first, grain last
   scatter part part.. on part [count=100 | density= per m2] [size=.8,1.2] [slope=60 steepest ground] [gap= between them] [tilt= degrees] [follow=1 leans with the ground]
     [sink=] [patchy=0-1 clumps] [clump= their size] [seed=]   (the scattered parts or groups themselves disappear)
 STEPS  at x y z | rot x y z (degrees) | scale s or x y z | on part [gap] (stands on its top) | bevel w [segs=3] [angle=30] | subsurf n | shell t (inwards; -t outwards)
@@ -38,8 +49,9 @@ STEPS  at x y z | rot x y z (degrees) | scale s or x y z | on part [gap] (stands
   mirror x [y] [z] (around the model's middle) | array n dx dy dz | radial n [axis=z] (around the model's middle) | twist deg [axis] | bend deg [axis] | taper f [axis]
   noise strength size | smooth deg | flat | mat NAME | hide      (cut, add, keep: hide=0 leaves the other part visible)
 GROUP  steps at, rot, scale, on, copies n dx dy dz, radial n (linked copies: change one, all follow)
-MATERIAL presets: steel brushed aluminium gold copper brass chrome iron plastic rubber paint wood darkwood leather fabric concrete stone ceramic glass skin emit
-  keys: color=#hex color2=#hex metal rough bump scale (size of the grain) glow alpha tex=folder (a PBR texture set)
+MATERIAL presets: steel brushed aluminium gold copper brass chrome iron plastic rubber paint wood darkwood leather fabric concrete stone ceramic glass glass_dark (windows from outside) skin emit
+  keys: color=#hex color2=#hex metal rough bump scale (size of the grain) glow alpha
+  photo texture: tex=NAME from studio_library (or a folder), at real size; then scale= times larger, turn= degrees on floors, tip= on walls, bump= depth. tex= also takes ready materials
   age, each 0-1: wear (bare edges) dirt (corners) rust stain (runs) moss dust wet (1 = puddles) snow vary (between copies); wear_color=#hex and so on; patch= size of the patches"""
 
 PRESETS = {  # metals as bright as measured (bare metal is never darker than 180 of 255); colour, second colour, metal, rough, bump, grain scale, kind of grain
@@ -47,7 +59,7 @@ PRESETS = {  # metals as bright as measured (bare metal is never darker than 180
     "gold": ("#ffe29b", "#f8d888", 1, .2, .01, 40, "noise"), "copper": ("#efb698", "#e2a283", 1, .28, .02, 40, "noise"), "brass": ("#f4e4ad", "#e8d598", 1, .27, .02, 40, "noise"), "chrome": ("#d6d8d9", "#d6d8d9", 1, .05, 0, 40, "noise"), "iron": ("#2f2d2b", "#26231f", 0, .5, .18, 22, "noise"),
     "plastic": ("#2b2d31", "#2b2d31", 0, .42, .01, 120, "noise"), "rubber": ("#17181a", "#1d1e20", 0, .82, .05, 160, "noise"), "paint": ("#b8412c", "#b03c28", 0, .34, .01, 80, "noise"),
     "wood": ("#a8774a", "#7d5230", 0, .52, .08, 9, "wood"), "darkwood": ("#4b2e1e", "#2f1c12", 0, .45, .08, 9, "wood"), "leather": ("#5a3524", "#452619", 0, .55, .22, 130, "cells"), "fabric": ("#6d7480", "#5c626d", 0, .92, .25, 260, "weave"),
-    "concrete": ("#8d8a85", "#76736e", 0, .88, .2, 7, "noise"), "stone": ("#77716a", "#5a554f", 0, .8, .35, 5, "cells"), "ceramic": ("#ece8e0", "#e6e1d8", 0, .16, .005, 20, "noise"), "glass": ("#f4f8f8", "#f4f8f8", 0, .02, 0, 20, "noise"),
+    "concrete": ("#8d8a85", "#76736e", 0, .88, .2, 7, "noise"), "stone": ("#77716a", "#5a554f", 0, .8, .35, 5, "cells"), "ceramic": ("#ece8e0", "#e6e1d8", 0, .16, .005, 20, "noise"), "glass": ("#f4f8f8", "#f4f8f8", 0, .02, 0, 20, "noise"), "glass_dark": ("#10151a", "#10151a", 0, .03, 0, 20, "noise"),
     "skin": ("#c58c6c", "#b47a5d", 0, .5, .06, 120, "noise"), "emit": ("#ffd9a0", "#ffd9a0", 0, .5, 0, 20, "noise")}
 UNITS = {"m": 1, "cm": .01, "mm": .001, "in": .0254}
 AX = {"x": 0, "y": 1, "z": 2}
@@ -359,7 +371,7 @@ def shape(s, u, find, centred=False):
         else:
             bm.from_mesh(load(s.a[0].strip('"')))
     else:
-        raise Bad(f"unknown shape '{k}'. Shapes: box cyl tube sphere ico torus plane lathe extrude loft sweep land text import copy scatter")
+        raise Bad(f"unknown shape '{k}'. Shapes: box cyl tube sphere ico torus plane lathe extrude loft sweep land clay building text import copy asset scatter")
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-7); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     if centred:
         lo, hi = box_of(v.co for v in bm.verts); bmesh.ops.translate(bm, verts=bm.verts, vec=-(lo + hi) / 2)
@@ -422,7 +434,7 @@ def rgb(h):
     return (*[c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in v], 1)
 
 
-KEYS = ("color", "color2", "metal", "rough", "bump", "scale", "glow", "alpha", "tex", "patch") + ageing.KEYS
+KEYS = ("color", "color2", "metal", "rough", "bump", "scale", "glow", "alpha", "tex", "turn", "tip", "patch") + ageing.KEYS
 
 
 def material(name, preset, keys, tag):
@@ -432,6 +444,8 @@ def material(name, preset, keys, tag):
         raise Bad(f"a material has no {', '.join(odd)}. Keys: {' '.join(KEYS)}")
     m = plain(name, preset, keys, tag); old = ageing.wanted(keys, lambda v: number(str(v), {}))
     if old:
+        if not any(n.type == "BSDF_PRINCIPLED" for n in m.node_tree.nodes):
+            raise Bad(f"{name}: this ready-made material is built in its own way and takes no age here; use a texture instead (kind texture in studio_library)")
         tint = {k[:-6]: keys[k].strip('"') for k in keys if k.endswith("_color")}; [rgb(c) for c in tint.values()]; ageing.add(m, old, tint)
         if "patch" in keys:
             m["kit patch"] = number(keys["patch"], {})
@@ -439,9 +453,17 @@ def material(name, preset, keys, tag):
 
 
 def plain(name, preset, keys, tag):
+    num = lambda k, d: number(str(keys.get(k, d)), {}); tex = keys.get("tex", "").strip('"') or (preset if preset not in PRESETS and re.search(r"[_\dA-Z]", preset) else "")
+    if tex and not re.search(r"[\\/:]", tex.split(" (")[0]):  # a name: from the libraries
+        try:
+            if library.info(tex)["kind"] == "material":
+                return assets.ready(name, tex, tag)
+            return assets.skin(name, tex, num("scale", 1), num("turn", 0), num("tip", 0), num("bump", 1), tag=tag)
+        except library.Missing as e:
+            raise Bad(str(e)) from None
     if preset not in PRESETS:
         raise Bad(f"no material called {preset}. Presets: {' '.join(PRESETS)}; or define it with `material {preset} plastic color=#...`")
-    c1, c2, metal, rough, bump, grain, kind = PRESETS[preset]; num = lambda k, d: number(str(keys.get(k, d)), {})
+    c1, c2, metal, rough, bump, grain, kind = PRESETS[preset]
     if "color" in keys:
         c1 = keys["color"]; r = rgb(c1); c2 = None
     a = rgb(c1); b = rgb(keys["color2"]) if "color2" in keys else rgb(c2) if c2 else (*[x * (.72 if kind == "wood" else .9) for x in a[:3]], 1)
@@ -457,6 +479,8 @@ def plain(name, preset, keys, tag):
         textures(node, L, P, keys["tex"].strip('"'), num("scale", 1)); return m
     if preset == "glass":
         P["Transmission Weight"].default_value = 1
+    if preset == "glass_dark":  # two panes mirror more than one surface does
+        P["IOR"].default_value = 2.0
     if preset == "emit" or "glow" in keys:
         P["Emission Color"].default_value = a; P["Emission Strength"].default_value = num("glow", 5)
     if "alpha" in keys:
@@ -577,6 +601,8 @@ class Build:
         self.used.add(n); return self.mats[n]
 
     def corners(self, o):
+        if o.instance_collection:
+            bpy.context.view_layer.update(); lo, hi = assets.box(o.instance_collection); M = self.root.matrix_world.inverted() @ o.matrix_world; return box_of(M @ Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z))
         bpy.context.view_layer.update(); obs = [o] if o.type == "MESH" else [c for c in o.children_recursive if c.type == "MESH"]; dg = bpy.context.evaluated_depsgraph_get(); inv = self.root.matrix_world.inverted()
         return box_of(inv @ c.matrix_world @ v.co for c in obs for v in c.evaluated_get(dg).data.vertices)
 
@@ -620,26 +646,130 @@ class Build:
             raise Bad(f"scatter has no {', '.join(odd)}")
         if ground.type != "MESH":
             raise Bad(f"{s.a[i + 1]} is a group: scatter on one part")
-        if n > 20000:
-            raise Bad("at most 20000 in a model, where copies become real mesh; for more use scatter() in a scene of your own")
+        if n > 500000:
+            raise Bad("half a million copies at most")
         bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
         for x in s.a[:i]:
-            t = self.find(x); mesh = [t] if t.type == "MESH" else [c for c in t.children_recursive if c.type == "MESH" and not c.get("kit helper")]; turned = t.matrix_basis.to_3x3().to_4x4(); base = turned @ t.matrix_world.inverted(); fit = [(c, base @ c.matrix_world) for c in mesh]
+            t = self.find(x)
+            if t.instance_collection:  # a library thing: all its variants, unless one was asked for
+                M = t.matrix_basis.to_3x3().to_4x4(); every = [t.instance_collection] if t.get("kit variant") else assets.bring(t["library"])
+                things += [[(c, None if M == Matrix.Identity(4) else M)] for c in every]; t.hide_render = True; t.hide_viewport = True; t["kit helper"] = 1; continue
+            mesh = [t] if t.type == "MESH" else [c for c in t.children_recursive if c.type == "MESH" and not c.get("kit helper")]; turned = t.matrix_basis.to_3x3().to_4x4(); base = turned @ t.matrix_world.inverted(); fit = [(c, base @ c.matrix_world) for c in mesh]
             low = min((M @ v.co).z for c, M in fit for v in c.evaluated_get(dg).data.vertices); things.append([(c, Matrix.Translation((0, 0, -low)) @ M) for c, M in fit])  # as modelled, standing on its lowest point
             for c in mesh:
                 c.hide_render = True; c.hide_viewport = True; c["kit helper"] = 1
-        o = self.new(name, bpy.data.meshes.new(name)); spread.scatter(name, ground, things, count=n, density=k("density", 0), size=s.vec(s.k["size"][-1]) if "size" in s.k else (.8, 1.2), slope=k("slope", 60), tilt=k("tilt", 0), follow=k("follow", 0), patchy=k("patchy", 0), seed=int(k("seed", 0)), real=True, onto=o, **lengths)
-        for m in dict.fromkeys(m for one in things for c, _ in one for m in c.data.materials):
+        o = self.new(name, bpy.data.meshes.new(name)); spread.scatter(name, ground, things, count=n, density=k("density", 0), size=s.vec(s.k["size"][-1]) if "size" in s.k else (.8, 1.2), slope=k("slope", 60), tilt=k("tilt", 0), follow=k("follow", 0), patchy=k("patchy", 0), seed=int(k("seed", 0)), onto=o, **lengths); o["kit copies"] = 1
+        for m in dict.fromkeys(m for one in things for c, _ in one if isinstance(c, bpy.types.Object) for m in c.data.materials):
             o.data.materials.append(m)
         return o
 
+    def placed(self, name, steps):
+        """A library thing: one empty that shows it."""
+        s = steps[0]; v = s.k.get("variant", [None])[-1]
+        try:
+            o = assets.part(name, s.a[0].strip('"') if s.a else "", v, self.col)
+        except library.Missing as e:
+            raise Bad(str(e)) from None
+        o.parent = self.root; o["kit"] = self.tag; o["library"] = o.instance_collection["library"]; more = []
+        if v:
+            o["kit variant"] = v
+        self.parts[name] = o
+        for q in steps[1:]:
+            if self.place(o, q):
+                continue
+            if q.name == "hide":
+                o.hide_render = True; o.hide_viewport = True; o["kit helper"] = 1
+            elif q.name in ("array", "radial"):
+                n = int(q.num(0))
+                for i in range(1, n):
+                    T = Matrix.Rotation(2 * math.pi * i / n, 4, q.k.get("axis", ["z"])[-1].upper()) if q.name == "radial" else Matrix.Translation(Vector([q.num(j, 0) * self.u * i for j in (1, 2, 3)])); d = o.copy(); self.col.objects.link(d); d.matrix_basis = T @ o.matrix_basis; more.append(d)
+            else:
+                raise Bad(f"a library thing knows at, rot, scale, on, array, radial and hide, not '{q.name}'")
+
+    def built(self, name, steps):
+        s, u, o = steps[0], self.u, {}
+        odd = [k for k in s.k if k not in building.KEYS]
+        if odd:
+            raise Bad(f"a building has no {', '.join(odd)}. It knows {' '.join(building.KEYS)}")
+        for k in s.k:
+            v = s.k[k][-1]; o[k] = "/".join(",".join(str(c * u) for c in s.vec(q)) for q in v.split("/")) if k == "plan" and "," in v else v if k in ("style", "roof", "plan") else s.key(k) * (u if k in ("storey", "bay") else 1)
+        try:
+            made = building.make(s.num(0) * u, s.num(1) * u, **{k: int(v) if k in ("floors", "seed", "chimney", "shop", "door") else v for k, v in o.items()}).meshes()
+        except ValueError as e:
+            raise Bad(str(e)) from None
+        for role, me in made.items():
+            q = self.new(f"{name}.{role}", me); q["kit sheet"] = 1; self.parts[q.name] = q; given = next((n for n in (f"{name}.{role}", role) if n in self.p["materials"]), None)
+            if not given:  # what such a thing usually is
+                given = f"{name}.{role}"; d = Step(building.DRESS[role], {}); self.p["materials"][given] = (d.name, {a: b[-1] for a, b in d.k.items()})
+            me.materials.append(self.mat(given))
+            if role in ("trim", "frame"):
+                m = q.modifiers.new("edges", "BEVEL"); m.width, m.segments, m.limit_method = .008, 1, "ANGLE"
+        steps[0].members = [f"{name}.{r}" for r in made]; self.group(name, steps)
+
+    def clayed(self, steps):
+        """The clay words of a part -> its mesh, and how many steps they were."""
+        u, first = self.u, steps[0]; todo = []
+        for s in steps[1:]:
+            if s.name not in clay.WORDS:
+                break
+            todo.append(s)
+        if not todo or todo[0].name not in ("ball", "egg", "limb", "block", "ring"):
+            raise Bad("clay starts with a shape: ball, egg, limb, block or ring")
+        melt0 = first.key("melt"); p3 = lambda s, t: [c * u for c in s.vec(t)]
+
+        def shape_of(k, a, s):
+            try:
+                if k == "ball":
+                    return clay.ball(p3(s, a[0]), number(a[1], s.names) * u)
+                if k == "egg":
+                    return clay.egg(p3(s, a[0]), p3(s, a[1]), s.vec(s.k["rot"][-1]) if "rot" in s.k else (0, 0, 0))
+                if k == "limb":
+                    r = p3(s, a[0]); return clay.limb(r if len(r) > 1 else r * 2, [p3(s, q) for q in a[1:]])
+                if k == "block":
+                    return clay.block(p3(s, a[0]), p3(s, a[1]), (s.key("soft", 0) or 0) * u, s.vec(s.k["rot"][-1]) if "rot" in s.k else (0, 0, 0))
+                if k == "ring":
+                    return clay.ring(p3(s, a[0]), number(a[1], s.names) * u, number(a[2], s.names) * u, s.k.get("axis", ["z"])[-1])
+            except IndexError:
+                raise Bad(f"{k} needs more: see the help") from None
+            raise Bad(f"no clay shape {k}")
+        plain_ = [(s, shape_of(s.name, s.a, s)) for s in todo if s.name in ("ball", "egg", "limb", "block", "ring")]; every = [q for s, q in plain_] + [clay.flip(q) for s, q in plain_ if s.key("both")]; lo, hi = np.min([q[1] for q in every], 0), np.max([q[2] for q in every], 0); size = float((hi - lo).max()); C = clay.Clay(lo - size * .04, hi + size * .04, min(320, first.key("detail", 100))); melt0 = size * .03 if melt0 is None else melt0 * u; after = []
+        for s in todo:
+            m = s.key("melt"); m = melt0 if m is None else m * u; sides = (False, True) if s.key("both") else (False,)
+            if s.name in ("ball", "egg", "limb", "block", "ring", "dig"):
+                k, a = (s.a[0], s.a[1:]) if s.name == "dig" else (s.name, s.a); q = shape_of(k, a, s); [C.put(clay.flip(q) if f else q, s.name == "dig", m) for f in sides]
+            elif s.name == "slice":
+                C.slice(p3(s, s.a[0]), s.vec(s.a[1]), m * .3)
+            elif s.name in ("ridge", "crease"):
+                h, w = s.num(0) * u, s.num(1) * u
+                for f in sides:
+                    C.line(h if s.name == "ridge" else -h, w, [[-c[0], *c[1:]] if f else c for c in (p3(s, q) for q in s.a[2:])], w * .35)
+            elif s.name == "gyroid":
+                C.gyroid(s.num(0) * u, s.num(1) * u)
+            else:
+                after.append(s)
+        try:
+            me = C.mesh("clay"); clay.relax(me)
+            for s in after:
+                clay.relax(me, int(s.num(0, 4))) if s.name == "relax" else clay.grain(me, s.num(0) * u, s.num(1) * u, s.k.get("kind", ["rough"])[-1], int(s.key("seed", 0) or 0))
+        except ValueError as e:
+            raise Bad(str(e)) from None
+        return me, len(todo)
+
     def part(self, name, steps):
+        if steps[0].name == "building":
+            return self.built(name, steps)
+        if steps[0].name == "asset":
+            return self.placed(name, steps)
         if steps[0].name == "scatter":
             self.parts[name] = self.scattered(name, steps[0])
             if len(steps) > 1:
                 raise Bad("scatter takes no steps; change the parts it scatters")
             return
-        o = self.new(name, shape(steps[0], self.u, self.find)); self.parts[name] = o; u, angle, matted = self.u, 35, False
+        if steps[0].name == "clay":
+            me, used = self.clayed(steps); steps = [steps[0], *steps[1 + used:]]
+        else:
+            me = shape(steps[0], self.u, self.find)
+        o = self.new(name, me); self.parts[name] = o; u, angle, matted = self.u, 35, False
         if steps[0].name == "copy":
             src = self.find(steps[0].a[0]); o.matrix_local = src.matrix_local.copy(); [o.data.materials.append(m) for m in src.data.materials]; matted = bool(src.data.materials)
         for i, s in enumerate(steps[1:], 1):
@@ -755,15 +885,47 @@ def visible(name):
     c = bpy.data.collections.get(name)
     if not c:
         raise Bad(f"no model called {name}. In this file: " + (", ".join(models()) or "none"))
-    return [o for o in c.all_objects if o.type == "MESH" and not o.hide_render and not o.get("kit helper")]
+    return [o for o in c.all_objects if (o.type == "MESH" or o.instance_collection) and not o.hide_render and not o.get("kit helper")]
+
+
+def light(o):
+    """Copies that share their mesh (a library thing, a scatter): shown, never turned into mesh."""
+    return bool(o.instance_collection or o.get("kit copies"))
+
+
+def stand_in(o):
+    """The finished part as an object of its own, for a picture: light things stay light."""
+    if light(o):
+        n = o.copy(); n.parent = None; n.matrix_world = o.matrix_world.copy(); n.hide_viewport = n.hide_render = False
+    else:
+        n = bpy.data.objects.new("shot " + o.name, evaluated(o, True))
+    return n
+
+
+def copies(o):
+    """How many things it shows, and their triangles together."""
+    if o.instance_collection:
+        return 1, assets.tris(o.instance_collection)
+    n = t = 0
+    for i in bpy.context.evaluated_depsgraph_get().object_instances:
+        if i.is_instance and i.parent and i.parent.original == o and i.object.type == "MESH":
+            n += 1; t += len(i.object.data.loops) - 2 * len(i.object.data.polygons)
+    return n, t
 
 
 # ---------- checking ----------
+def house(n):
+    """The building a part belongs to: its own parts are made to fit."""
+    o = bpy.data.objects.get(n); return (n.split(".")[0], o.parent) if o and o.get("kit sheet") else None
+
+
 def flicker(trees):
     """Two parts with a face in exactly the same place, looking the same way: they fight for every pixel and flicker when anything moves."""
     out, floor = [], min((x[2].z for x in trees), default=0)
     for i, (n, t, lo, hi, _) in enumerate(trees):
         for m, t2, lo2, hi2, _ in trees[i + 1:]:
+            if house(n) and house(n) == house(m) or any(bpy.data.objects.get(x) and bpy.data.objects[x].instance_collection for x in (n, m)):  # its box is not its shape
+                continue
             if any(lo[k] > hi2[k] + 1e-5 or lo2[k] > hi[k] + 1e-5 for k in range(3)):
                 continue
             hit = 0
@@ -801,22 +963,27 @@ class Faces:
 
 def check(name):
     """Facts a modeller would look for. Small lists; empty when all is well."""
-    obs = visible(name); rows, trees, tris, bad = {}, [], 0, []; root = next(o for o in bpy.data.collections[name].objects if o.get("kit root")); inv = root.matrix_world.inverted(); all_pts = []
+    obs = visible(name); rows, trees, tris, bad = {}, [], 0, []; root = next(o for o in bpy.data.collections[name].objects if o.get("kit root")); inv = root.matrix_world.inverted(); all_pts = []; shown = {}
     for o in obs:
+        if light(o):
+            n, t = copies(o); shown[o.name] = f"{n} copies, {t:,} triangles shown, all sharing" if o.get("kit copies") else f"{t:,} triangles, in its own file"
+            if o.instance_collection:  # a box in its place for what touches what
+                lo, hi = assets.box(o.instance_collection); M = inv @ o.matrix_world; bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1, matrix=M @ Matrix.Translation((lo + hi) / 2) @ Matrix.Diagonal((*(hi - lo), 1))); bm.normal_update(); lo, hi = box_of(v.co for v in bm.verts); all_pts += [lo, hi]; rows[o.name] = {"size": [round(x, 4) for x in hi - lo]}; trees.append((o.name, Faces(bm), lo, hi, [v.co.copy() for v in bm.verts])); bm.free()
+            continue
         me = evaluated(o, True); me.transform(inv); bm = bmesh.new(); bm.from_mesh(me); bm.normal_update()
         if not bm.verts:
             bad.append(f"{o.name}: nothing left after its steps"); bm.free(); bpy.data.meshes.remove(me); continue
         t = sum(len(f.verts) - 2 for f in bm.faces); tris += t; lo, hi = box_of(v.co for v in bm.verts); all_pts += [lo, hi]
         open_, multi = sum(e.is_boundary for e in bm.edges), sum(len(e.link_faces) > 2 for e in bm.edges); loose = sum(not v.link_faces for v in bm.verts); thin = sum(f.calc_area() < 1e-12 for f in bm.faces); say = []
-        if open_ and not any(m.type == "NODES" and False for m in o.modifiers):
+        if open_ and not o.get("kit sheet"):
             say.append(f"{open_} open edges (not a closed solid)")
-        if multi:
+        if multi and not o.get("kit sheet"):
             say.append(f"{multi} edges with more than two faces")
         if loose:
             say.append(f"{loose} loose points")
         if thin:
             say.append(f"{thin} faces without area")
-        if not open_ and bm.calc_volume(signed=True) < 0:
+        if not open_ and not o.get("kit sheet") and bm.calc_volume(signed=True) < 0:
             say.append("inside out")
         if say:
             bad.append(f"{o.name}: " + ", ".join(say))
@@ -826,7 +993,7 @@ def check(name):
     for i, (n, t, lo, hi, vs) in enumerate(trees):
         for m, t2, lo2, hi2, vs2 in trees[i + 1:]:
             if all(lo[k] - gap <= hi2[k] and lo2[k] - gap <= hi[k] for k in range(3)):
-                near = bool(t.overlap(t2.tree)) or any((q := t2.find_nearest(v, gap))[0] is not None for v in vs) or any(t.find_nearest(v, gap)[0] is not None for v in vs2)
+                near = (house(n) and house(n) == house(m)) or bool(t.overlap(t2.tree)) or any((q := t2.find_nearest(v, gap))[0] is not None for v in vs) or any(t.find_nearest(v, gap)[0] is not None for v in vs2)
                 if near or all(lo[k] >= lo2[k] and hi[k] <= hi2[k] for k in range(3)) or all(lo2[k] >= lo[k] and hi2[k] <= hi[k] for k in range(3)):
                     touch[n].add(m); touch[m].add(n)
     bad += flicker(trees)
@@ -839,6 +1006,8 @@ def check(name):
     if len(islands) > 1:
         islands.sort(key=len, reverse=True); bad.append("floating, touching nothing else: " + "; ".join(" + ".join(i[:4]) for i in islands[1:6]))
     out = {"model": name, "parts": len(rows), "tris": tris}
+    if shown:
+        out["light_copies"] = shown
     if all_pts:
         lo, hi = box_of(all_pts); out["size_m"] = [round(x, 4) for x in hi - lo]; out["lowest_m"] = round(lo.z, 4)
     if bad:

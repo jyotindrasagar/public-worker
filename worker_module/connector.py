@@ -358,13 +358,14 @@ def studio_model_look(name: str, views: list[str] | None = None, wire: bool = Fa
 @server.tool(description="A finished picture or movie of a model in good light, rendered in the background (then ask studio_3d_status: it also says what is weak in the picture). "
              "light: " + "; ".join(f"{k} ({v})" for k, v in modelling.words("RIGS").items()) + ". move (with seconds above 0): " + "; ".join(f"{k} ({v})" for k, v in modelling.words("MOVES").items())
              + ". side: where the camera stands, 0 front, 90 right; up: degrees above level; fill: part of the picture it takes; lens: 24-35 dramatic, 50 natural, 80+ for boxy products; "
-             "across: -1 to 1, .33 puts it on a third and leaves room for text; fstop: 2.8 blurs what is behind; floor: a colour, auto or none; visibility: metres until fog hides things; hand: 0 to 1, a hand-held camera. "
+             "across: -1 to 1, .33 puts it on a third and leaves room for text; fstop: 2.8 blurs what is behind; light may also be a sky and floor a texture from studio_library; floor: also a colour, auto or none; visibility: metres until fog hides things; hand: 0 to 1, a hand-held camera. "
+             "look: real, toon (flat colours, hard shadows, outlines) or ink (paper, lines, hatching); drawn: its knobs {steps, line (pixels), shadow (#colour), back, ink, paper, shine, loose (shaky hand)}. "
              "layers: ProRes movies for After Effects and Premiere. out: a name (goes into the work folder) or a full path.")
 def studio_model_shot(name: str, out: str, light: str = "product", move: str = "hold", seconds: float = 0, amount: float = 0, side: float = 30, up: float = 12, fill: float = .72,
                       lens: float = 60, across: float = 0, fstop: float = 0, floor: str = "auto", brightness: float = 1, visibility: float = 0, hand: float = 0, width: int = 1920, height: int = 1080,
-                      samples: int = 128, fps: int = 24, layers: bool = False, file: str = "") -> dict:
+                      samples: int = 128, fps: int = 24, layers: bool = False, look: str = "real", drawn: dict | None = None, file: str = "") -> dict:
     stage = {"side": side, "height": up, "fill": fill, "lens": lens, "across": across, "fstop": fstop or None, "floor": floor, "level": brightness, "visibility": visibility or None}
-    return modelling.shot(_call, name, out, light, move, seconds, amount, stage, width, height, samples, fps, hand, layers, file)
+    return modelling.shot(_call, name, out, light, move, seconds, amount, stage, width, height, samples, fps, hand, layers, file, look, drawn)
 
 
 @server.tool()
@@ -382,6 +383,26 @@ def studio_model_export(name: str, folder: str, res: int = 2048, lods: int = 0, 
     """Unwraps, bakes every material into textures (colour, normal for OpenGL and Unreal, occlusion/roughness/metal) and writes glb and
     fbx at real size, with collision and optional LODs. The user never needs to touch UVs. folder: a name (goes into the work folder) or a full path."""
     return modelling.export(_call, name, folder, res, lods, collision, file)
+
+
+@server.tool()
+def studio_library(query: str = "", kind: str = "model", most: int = 8, source: str = "", sheet: bool = True, get: str = "", res: str = "", form: str = "", refresh: bool = False) -> dict:
+    """Search every 3D library at once: the packs, textures and skies on this PC (Blender's asset libraries, bought or free) and the free online ones,
+    Poly Haven and ambientCG. kind: model, texture, material (ready made), sky, nodes. Returns names and one preview picture: look at it, then use the name:
+    `asset NAME` and `tex=NAME` in studio_model, light=NAME (a sky) and floor=NAME in studio_model_shot. Sharpness and detail are chosen by
+    themselves when rendering, from how close the camera is. Without query: what there is. get: the files of one for another app (Unreal, Cinema 4D, After
+    Effects), res 1k to 16k, form gltf, fbx, usd. refresh: read this PC's libraries again after the user added one."""
+    if refresh:
+        return modelling.index()
+    return modelling.fetch(get, res, form) if get else modelling.search(query, kind, most, source, sheet)
+
+
+@server.tool()
+def studio_3d_weight(fix: bool = False, why: str = "make the scene lighter", file: str = "") -> dict:
+    """What makes a Blender scene heavy, heaviest first: copies that do not share their mesh, too much detail for their size in the picture, too large
+    textures. Works on any project of the user, open or as file. fix: only what cannot change the picture (equal meshes and pictures become one,
+    unused ones go); ask before the rest."""
+    return modelling.weigh(_call, fix, file, why)
 
 
 @server.tool()
