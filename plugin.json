@@ -1,0 +1,14 @@
+{
+ "app": "cinema4d",
+ "kind": "cinema4d",
+ "needs": "Cinema 4D",
+ "folder": "claude_studio",
+ "reload": "restart Cinema 4D",
+ "files": [
+  "claude_studio.pyp",
+  "plugin.json"
+ ],
+ "core": [
+  "door.py"
+ ]
+}
