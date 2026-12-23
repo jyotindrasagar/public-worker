@@ -1,0 +1,9 @@
+[
+ {"name": "markers", "about": "Markers the user placed: composition markers and layer markers, with exact times. all: every composition, not only the open one. Read only: the user makes and names them in After Effects.", "args": {"comp": {"type": "string"}, "all": {"type": "boolean"}}, "need": []},
+ {"name": "comps", "about": "The compositions: size, length, fps.", "args": {"query": {"type": "string"}}, "need": []},
+ {"name": "layers", "about": "The layers of a composition (name or id; default the open one): type, timing, parent, effects.", "args": {"comp": {"type": "string"}}, "need": []},
+ {"name": "layer", "about": "One layer in full: every property that is animated, has an expression or was changed, and its effects.", "args": {"comp": {"type": "string"}, "layer": {"description": "index or name"}}, "need": ["layer"]},
+ {"name": "selection", "about": "What is selected in the open composition: layers and properties.", "args": {}, "need": []},
+ {"name": "effects", "about": "Installed effects, third-party ones too, by words in the name. Gives the match name to use in scripts.", "args": {"query": {"type": "string"}}, "need": ["query"]},
+ {"name": "look", "about": "Save a picture of a composition at a time (default: playhead), then open it with Read.", "args": {"comp": {"type": "string"}, "at": {"type": "number"}}, "need": [], "picture": "png"}
+]

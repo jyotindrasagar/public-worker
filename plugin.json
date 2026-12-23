@@ -1,0 +1,19 @@
+{
+ "app": "aftereffects",
+ "kind": "cep",
+ "needs": "Adobe After Effects",
+ "folder": "ClaudeStudio.aftereffects",
+ "reload": "restart After Effects",
+ "files": [
+  "CSXS/manifest.xml",
+  "host.jsx",
+  "commands.json",
+  "plugin.json"
+ ],
+ "core": [
+  "door.js",
+  "base.jsx",
+  "panel.html",
+  "status.html"
+ ]
+}
