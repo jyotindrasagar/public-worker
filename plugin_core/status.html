@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Claude Studio</title>
+<style>html,body{margin:0;height:100%;background:#232323;color:#d4d4d4;font:12px/1.45 "Segoe UI",sans-serif}body{display:flex;flex-direction:column}header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #333}i{width:9px;height:9px;border-radius:50%;background:#777;flex:none}i.on{background:#58b84a}i.busy{background:#e3b23c}ul{list-style:none;margin:0;padding:6px 12px;overflow:auto;flex:1}li{padding:4px 0;display:flex;gap:8px}time{color:#8a8a8a;flex:none;font-variant-numeric:tabular-nums}.none{color:#8a8a8a}</style></head>
+<body><header><i id="dot"></i><span id="t">Starting</span></header><ul id="log"></ul>
+<script>
+(function () { // only shows what the hidden link (panel.html) is doing; closing this window changes nothing
+  var cep = window.__adobe_cep__, req = (window.cep_node && window.cep_node.require) || window.require, t = document.getElementById('t'), dot = document.getElementById('dot'), log = document.getElementById('log'), was = '';
+  try {
+    var fs = req('fs'), path = req('path'), dir = decodeURIComponent(cep.getSystemPath('extension')).replace(/^file:\/{2,3}(?=[A-Za-z]:)/, '');
+    var app = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8')).app, root = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')).root, at = function (f) { return path.join(root, 'logs', 'studio', f); };
+    var read = function (f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } }, proc = (window.cep_node && window.cep_node.process) || window.process;
+    var alive = function (d) { if (!d) return false; try { proc.kill(d.pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+    var look = function () {
+      var d = read(at(app + '.json')), on = alive(d), did = on ? read(at(app + '.did.json')) || [] : [], busy = did.length && !did[did.length - 1].done;
+      dot.className = on ? busy ? 'busy' : 'on' : ''; t.textContent = on ? busy ? 'Claude is working' : 'Connected to Claude' : 'Not connected. Restart the app.';
+      var now = JSON.stringify(did); if (now === was) return; was = now; log.textContent = '';
+      did.slice().reverse().forEach(function (x) { var l = document.createElement('li'), a = document.createElement('time'), b = document.createElement('span'); a.textContent = x.time.slice(11, 16); b.textContent = x.what; l.appendChild(a); l.appendChild(b); log.appendChild(l); });
+      if (!did.length) { var n = document.createElement('li'); n.className = 'none'; n.textContent = 'What Claude does here is listed in this window.'; log.appendChild(n); }
+    };
+    look(); setInterval(look, 1000);
+  } catch (e) { t.textContent = e.message; }
+})();
+</script></body></html>

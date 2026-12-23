@@ -1,0 +1,29 @@
+# Python environments
+.venv*/
+__pycache__/
+*.pyc
+
+# Yours: notes, effects, styles, rules and skill files never leave this PC with the module
+/Learned/
+config/*.local.yaml
+.brain/
+
+# Logs, task records and indexes (they contain project content)
+logs/
+.worker-tasks/
+
+# Secrets: never committed. Keys live in user environment variables.
+.env
+.env.*
+*.key
+*.pem
+secrets.*
+
+# App plugins: each is checked out here from its own branch (config/plugins.yaml)
+/plugins/
+transcribe/.align-req.json
+
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

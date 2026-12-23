@@ -1,0 +1,345 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# WORKER REGISTRY: every AI the module can hand work to.
+# To add a new AI, add one block. Supported adapter types:
+#   ollama : a model running in Ollama on this PC (native API, lets us set context size)
+#   openai : any OpenAI-compatible API (FreeLLMAPI, DeepSeek, Groq, OpenRouter, LM Studio…)
+#   agy    : Google Antigravity CLI (uses your Google AI Pro plan)
+#   cli    : any other command-line agent with a one-shot prompt mode (Cursor, Codex…)
+#
+# Fields:
+#   strength     1-5   how capable it is (5 = near Claude level)
+#   cost         free | plan | paid      (plan = counts against a subscription quota)
+#   private      true if data never leaves this PC
+#   vision       true if it can look at images / video frames
+#   budget_tokens  max size of the context pack it receives (keep small models small)
+#   parallel     how many jobs it may run at once in a swarm
+#   good_for     task kinds it handles well (see routing.yaml)
+#   enabled      true | false | auto   (auto = used only once it is set up: its key_env is set,
+#                its command is installed, and one of signed_in_any is present. Not set up = skipped
+#                instantly, with the reason in workers_status. So add a key or sign in, and it works.)
+#   model_pick   instead of a fixed `model`: regex list; the newest model id matching the first
+#                pattern that matches is used (provider model names change often)
+#   signed_in_any  ["env:VAR", "file:~/path"]: any one present means the account is signed in
+# Secrets: never put keys here. Use  key_env: NAME_OF_ENV_VAR
+# ─────────────────────────────────────────────────────────────────────────────
+
+workers:
+
+  local:
+    title: Qwen 3.5 9B (Ollama, this PC)
+    type: ollama
+    base_url: http://127.0.0.1:11434
+    model: qwen3.5:9b-128k
+    options: { num_ctx: 32768, think: false }   # 32K keeps it fully on the GPU
+    vram_mb: 8000                               # roughly what it needs loaded (frees room first)
+    strength: 2
+    cost: free
+    private: true
+    vision: false
+    budget_tokens: 24000
+    parallel: 1
+    timeout_s: 300
+    good_for: [boilerplate, format, extract, classify, docstring, rename, draft, check]
+    enabled: true
+
+  gemini:
+    title: Gemini 4 Hydrogen (Antigravity CLI, AI Pro plan)
+    type: agy
+    command: "%LOCALAPPDATA%\\agy\\bin\\agy.exe"
+    model: gemini-4-hydrogen-medium
+    models_by_complexity:          # pick effort by how hard the task is
+      1: gemini-4-hydrogen-low
+      2: gemini-4-hydrogen-low
+      3: gemini-4-hydrogen-medium
+      4: gemini-4-hydrogen-high
+      5: gemini-4-hydrogen-xhigh
+    strength: 4
+    cost: plan
+    private: false
+    vision: true
+    budget_tokens: 200000
+    parallel: 2
+    timeout_s: 900
+    min_job_tokens: 1500            # each call has ~15K overhead; don't waste it on tiny jobs
+    good_for: [implement, refactor, research, summarize_large, review_assist, vision, video_plan, test_gen]
+    enabled: true
+
+  muse:
+    title: Muse Spark (Meta Muse Code CLI, Muse subscription)
+    type: muse
+    command: "%LOCALAPPDATA%\\Programs\\muse\\muse.cmd"
+    model: muse-spark-1.3
+    effort_by_complexity:          # reasoning effort by how hard the task is
+      1: low
+      2: low
+      3: medium
+      4: high
+      5: xhigh
+    strength: 4
+    cost: plan                     # subscription allowance (5-hour and weekly limits: `muse usage`)
+    private: false
+    vision: false
+    budget_tokens: 200000
+    parallel: 2
+    timeout_s: 900
+    max_steps: 60
+    good_for: [research, summarize_large, draft, content, implement, boilerplate, test_gen, review_assist]
+    enabled: auto
+    install_hint: "Muse Code: irm https://dev.meta.ai/install.ps1 | iex"
+    signed_in_any: ["env:META_API_KEY", "file:~/.config/muse/auth.json"]
+    sign_in_hint: "run `muse login` (Muse Code plan) or set META_API_KEY (dev.meta.ai key, pay per use)"
+
+  swarm:
+    title: Free swarm (FreeLLMAPI router → many free providers)
+    type: openai
+    base_url_env: FREELLMAPI_URL     # http://127.0.0.1:31415/v1
+    key_env: FREELLMAPI_KEY
+    launch:                          # the module opens the app when needed, minimised,
+      exe: '%LOCALAPPDATA%\Programs\freellmapi-desktop\FreeLLMAPI.exe'
+      idle_exit_s: 300               # and closes it after 5 minutes unused (never at Windows start)
+    model: auto
+    strength: 3
+    cost: free
+    private: false
+    vision: false
+    budget_tokens: 16000
+    parallel: 6
+    timeout_s: 180
+    good_for: [draft, boilerplate, extract, classify, test_gen, content, translate, check]
+    enabled: true
+
+  groq:
+    title: Groq (GPT-OSS 120B, free tier, very fast)
+    type: openai
+    base_url: https://api.groq.com/openai/v1
+    key_env: GROQ_API_KEY
+    model: openai/gpt-oss-120b          # also: qwen/qwen3.8-27b
+    strength: 3
+    cost: free
+    private: false
+    vision: false
+    budget_tokens: 24000                # free tier caps tokens per minute
+    parallel: 3
+    timeout_s: 120
+    good_for: [draft, boilerplate, extract, classify, format, check, translate, content]
+    enabled: true
+
+  openrouter:
+    title: OpenRouter free models (Nemotron 3 Ultra 550B)
+    type: openai
+    base_url: https://openrouter.ai/api/v1
+    key_env: OPENROUTER_API_KEY
+    model: nvidia/nemotron-3-ultra-550b-a55b:free   # free models only
+    strength: 4
+    cost: free
+    private: false
+    vision: false
+    budget_tokens: 100000
+    parallel: 2                         # free tier allows few requests per day
+    timeout_s: 300
+    good_for: [implement, refactor, research, summarize_large, test_gen, review_assist]
+    enabled: true
+
+  nvidia:
+    title: NVIDIA NIM (Nemotron 3 Ultra 550B, free API credits)
+    type: openai
+    base_url: https://integrate.api.nvidia.com/v1
+    key_env: NVIDIA_API_KEY
+    model: nvidia/nemotron-3-ultra-550b-a55b   # qwen4-35b, kimi-k3.1-pro and glm-5.3-flash did not answer (2026-12-23)
+    strength: 3
+    cost: free
+    private: false
+    vision: false
+    budget_tokens: 60000
+    parallel: 2
+    timeout_s: 75                       # it sometimes never answers: move on to the next worker
+    good_for: [implement, boilerplate, test_gen, draft, extract, translate]
+    enabled: true
+
+  # ── Ready to switch on later: fill in, then set enabled: true ──────────────
+
+  deepseek:
+    title: DeepSeek API (pay-as-you-go)
+    type: openai
+    base_url: https://api.deepseek.com/v1
+    key_env: DEEPSEEK_API_KEY
+    model: deepseek-chat
+    strength: 4
+    cost: paid
+    private: false
+    vision: false
+    budget_tokens: 100000
+    parallel: 4
+    timeout_s: 300
+    good_for: [implement, refactor, test_gen, draft]
+    enabled: auto
+
+  cursor:
+    title: Cursor CLI agent (subscription)
+    type: cli
+    command: cursor-agent
+    args: ["-p", "{prompt_file_instruction}", "--output-format", "text"]
+    strength: 4
+    cost: plan
+    private: false
+    vision: false
+    budget_tokens: 150000
+    parallel: 1
+    timeout_s: 900
+    good_for: [implement, refactor]
+    enabled: false
+
+  # ── Plug-and-play providers ────────────────────────────────────────────────
+  # Each is used automatically once its key is a user environment variable (never in files).
+  # cost: paid = billed per use; these sit at the END of routing chains, after free/plan workers.
+
+  muse_api:
+    title: Meta Model API (Muse Spark) with an API key
+    type: openai
+    base_url: https://api.meta.ai/v1
+    key_env: META_API_KEY
+    model: muse-spark-1.3
+    strength: 4
+    cost: paid
+    private: false
+    vision: false
+    budget_tokens: 200000
+    parallel: 3
+    timeout_s: 300
+    good_for: [research, summarize_large, draft, content, implement]
+    enabled: auto
+
+  openai:
+    title: OpenAI API (GPT)
+    type: openai
+    base_url: https://api.openai.com/v1
+    key_env: OPENAI_API_KEY
+    model_pick: ['^gpt-\d+(\.\d+)?$', '^gpt-\d']
+    strength: 5
+    cost: paid
+    private: false
+    vision: true
+    budget_tokens: 200000
+    parallel: 3
+    timeout_s: 300
+    good_for: [implement, refactor, research, review_assist, summarize_large]
+    enabled: auto
+
+  anthropic:
+    title: Anthropic API (Claude)
+    type: openai
+    base_url: https://api.anthropic.com/v1
+    key_env: ANTHROPIC_API_KEY
+    model: claude-sonnet-5-5
+    strength: 5
+    cost: paid
+    private: false
+    vision: true
+    budget_tokens: 200000
+    parallel: 3
+    timeout_s: 300
+    good_for: [implement, refactor, research, review_assist, summarize_large]
+    enabled: auto
+
+  google_ai:
+    title: Google AI Studio API (Gemini, key-based; separate from the AI Pro plan)
+    type: openai
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    key_env: GEMINI_API_KEY
+    model_pick: ['gemini-\d+(\.\d+)?-pro$', 'gemini-\d+(\.\d+)?-flash$']
+    strength: 4
+    cost: paid
+    private: false
+    vision: true
+    budget_tokens: 200000
+    parallel: 3
+    timeout_s: 300
+    good_for: [research, summarize_large, translate, implement]
+    enabled: auto
+
+  xai:
+    title: xAI API (Grok)
+    type: openai
+    base_url: https://api.x.ai/v1
+    key_env: XAI_API_KEY
+    model_pick: ['^grok-\d+(\.\d+)?$', '^grok-\d']
+    strength: 4
+    cost: paid
+    private: false
+    vision: false
+    budget_tokens: 200000
+    parallel: 3
+    timeout_s: 300
+    good_for: [research, draft, implement]
+    enabled: auto
+
+  mistral:
+    title: Mistral API
+    type: openai
+    base_url: https://api.mistral.ai/v1
+    key_env: MISTRAL_API_KEY
+    model_pick: ['^mistral-large-latest$', '^mistral-medium-latest$']
+    strength: 3
+    cost: paid
+    private: false
+    vision: false
+    budget_tokens: 100000
+    parallel: 3
+    timeout_s: 300
+    good_for: [draft, translate, extract]
+    enabled: auto
+
+  cerebras:
+    title: Cerebras API (very fast, free tier)
+    type: openai
+    base_url: https://api.cerebras.ai/v1
+    key_env: CEREBRAS_API_KEY
+    model_pick: ['qwen', 'gpt-oss', 'llama']
+    strength: 3
+    cost: free
+    private: false
+    vision: false
+    budget_tokens: 24000
+    parallel: 3
+    timeout_s: 120
+    good_for: [draft, check, extract, boilerplate]
+    enabled: auto
+
+  # ── Account-based command-line agents (sign in once, uses your subscription) ──
+
+  codex:
+    title: OpenAI Codex CLI (ChatGPT account)
+    type: cli
+    command: codex
+    args: ["exec", "--skip-git-repo-check", "-C", "{task_dir}", "{prompt_file_instruction}"]
+    strength: 5
+    cost: plan
+    private: false
+    vision: false
+    budget_tokens: 150000
+    parallel: 1
+    timeout_s: 900
+    good_for: [implement, refactor, review_assist, test_gen]
+    enabled: auto
+    install_hint: "npm install -g @openai/codex, then `codex login`"
+    signed_in_any: ["file:~/.codex/auth.json", "env:OPENAI_API_KEY"]
+    sign_in_hint: "run `codex login` with your ChatGPT account"
+
+  claude:
+    title: Claude Code CLI (Claude account) - a worker when another app is the lead
+    type: cli
+    command: claude
+    args: ["-p", "{prompt_file_instruction}", "--output-format", "text"]
+    drop_env: ["ANTHROPIC_", "CLAUDE_CODE_"]   # don't inherit the lead session's model settings
+    strength: 5
+    cost: plan
+    private: false
+    vision: false
+    budget_tokens: 200000
+    parallel: 1
+    timeout_s: 900
+    good_for: [implement, refactor, review_assist, research]
+    enabled: auto
+    install_hint: "Claude Code CLI"
+    signed_in_any: ["file:~/.claude/.credentials.json", "env:ANTHROPIC_API_KEY"]
+    sign_in_hint: "run `claude` once and sign in"

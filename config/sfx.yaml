@@ -1,0 +1,7 @@
+# Sound effect libraries on this PC. Put your own folders in config/sfx.local.yaml (same shape, never committed), then
+#   audio\.venv\Scripts\python.exe audio\sfx.py index
+folders: []
+#  - D:/Sounds
+# folders that hold music, not effects (regular expressions): never offered as an effect
+music:
+  - \bmusic\b(?!.*(sfx|effects))

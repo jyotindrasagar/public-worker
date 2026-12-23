@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Claude Studio</title>
+<style>html,body{margin:0;height:100%;background:#232323;color:#cfcfcf;font:12px/1.4 "Segoe UI",sans-serif}body{display:flex;align-items:center;gap:8px;padding:0 12px;box-sizing:border-box}i{width:8px;height:8px;border-radius:50%;background:#777;flex:none}i.on{background:#58b84a}</style></head>
+<body><i id="dot"></i><span id="t">Starting</span>
+<script>
+(function () { // no chat here: this only connects the app to Claude
+  var cep = window.__adobe_cep__, req = (window.cep_node && window.cep_node.require) || window.require, t = document.getElementById('t'), dot = document.getElementById('dot');
+  try {
+    var dir = decodeURIComponent(cep.getSystemPath('extension')).replace(/^file:\/{2,3}(?=[A-Za-z]:)/, ''), fs = req('fs'), path = req('path');
+    var p = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8')), load = function (f) { return '$.evalFile(' + JSON.stringify(path.join(dir, f).replace(/\\/g, '/')) + ')'; };
+    cep.evalScript(load('base.jsx') + ';' + load('host.jsx') + ';"ok"', function () {
+      try { var door = req(path.join(dir, 'door.js'))({ app: p.app, dir: dir, evalScript: function (c, f) { cep.evalScript(c, f); }, onState: function (s) { t.textContent = s; dot.className = 'on'; } });
+        window.addEventListener('unload', function () { door.close(); }); } catch (e) { t.textContent = e.message; }
+    });
+  } catch (e) { t.textContent = e.message; }
+})();
+</script></body></html>

@@ -1,0 +1,61 @@
+# Speech models for the transcriber. All run locally on transcribe.cpp (GGUF), on the GPU.
+# vram_mb = rough loaded size; the resource manager frees room before loading.
+# Files live in the Hugging Face cache (~/.cache/huggingface), never in this repo.
+
+models:
+  parakeet:            # quick tier. Already downloaded by Handy, reused as-is.
+    repo: handy-computer/parakeet-unified-en-0.6b-gguf
+    file: parakeet-unified-en-0.6b-Q8_0.gguf
+    vram_mb: 900
+    license: NVIDIA Open Model License
+  cohere:              # accurate tier text (English 1.37% WER on LibriSpeech clean)
+    repo: handy-computer/cohere-transcribe-2.0-gguf
+    file: cohere-transcribe-2.0-Q8_0.gguf
+    vram_mb: 3200
+    license: Apache-2.0
+  whisper:             # Hindi cross-check (Whisper large-v3, strongest Whisper on Hindi)
+    repo: handy-computer/whisper-large-v3-gguf
+    file: whisper-large-v3-Q8_0.gguf
+    vram_mb: 2200
+    license: MIT
+  qwen3:               # Hindi (both tiers). Optional for English: slower, more errors there
+    repo: handy-computer/qwen3-asr-1.7b-gguf
+    file: Qwen3-ASR-1.7B-Q8_0.gguf
+    vram_mb: 3000
+    license: Apache-2.0
+
+tiers:                 # English (default)
+  quick:               # notes, meetings, documents: text only, paragraphs at pauses
+    text: parakeet
+  accurate:            # editing, subtitles: best text + WhisperX word timing
+    text: cohere         # most complete in our comparison, never outvoted
+    cross_check: parakeet  # 1.2 s per 3 min; qwen3 was 35x slower for no gain. Flags, never picks.
+    align: whisperx
+
+languages:             # per-language overrides; only English and Hindi are used
+  en:
+    chunk_max_s: 60
+  hi:                  # Cohere and Parakeet have no Hindi: Qwen3-ASR does both tiers
+    quick_text: qwen3
+    accurate_text: qwen3
+    cross_check: whisper  # same pieces, compared piece by piece (accurate tier only)
+    agree_threshold: 0.92 # word agreement (script swaps excused) below this = flagged
+    chunk_max_s: 10    # Qwen3's output budget is fixed per second of audio and Hindi uses many
+                       # tokens per word; pieces that still hit it are split and retried
+
+paragraph_pause_s: 1.2   # quick tier: a pause this long starts a new paragraph
+chunk_max_s: 60          # long audio is cut at the quietest point inside each window
+
+hinglish:              # Hindi output is always Hinglish (Hindi in English letters), never Devanagari
+  workers: [local, groq] # tried in order: local Ollama Qwen 3.5 (own GPU stage, after the speech
+                         # models unload), then Groq (text only, no audio), then offline rules
+  batch_words: 80
+
+translation:           # SRT translation, hi-en and en-hi; timings are kept line by line
+  workers: [gemini, local] # Gemini first (best at language, no local GPU/RAM), local Qwen 3.5 next
+  batch_cues: { gemini: 150, default: 40 }
+
+srt_edit:              # grunt work on transcripts (capitalise, mark nouns...): local model only
+  workers: [local]
+  think: true         # reasoning on: slower, far more careful with grammar edits
+  batch_cues: { default: 40 }

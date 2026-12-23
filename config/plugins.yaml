@@ -1,0 +1,29 @@
+# -----------------------------------------------------------------------------
+# APP PLUGINS: which plugin lives on which branch of this repository.
+# worker_module/plugins.py checks each branch out into plugins/<app> (not tracked here),
+# keeps it current with your own Git sign-in, and installs it into the app.
+# status: ready | planned. open: how the user gets it connected. script: the language studio_code runs there.
+#   Never put keys or project content on any branch.
+# -----------------------------------------------------------------------------
+plugins:
+  premiere:     {app: Adobe Premiere Pro, branch: studio/premiere, status: ready,
+                 open: "Window > Extensions > Claude Studio", script: "ExtendScript"}
+  # DaVinci: Studio only. The free version is never supported.
+  davinci:      {app: DaVinci Resolve Studio, branch: studio/davinci, status: ready,
+                 open: "Workspace > Workflow Integrations > Claude Studio", script: "JavaScript, async; has resolve, project, timeline, mediaPool; await every call; return the result"}
+  aftereffects: {app: Adobe After Effects, branch: studio/aftereffects, status: ready,
+                 open: "connects by itself when After Effects starts", script: "ExtendScript"}
+  photoshop:    {app: Adobe Photoshop, branch: studio/photoshop, status: ready,
+                 open: "connects by itself when Photoshop starts", script: "ExtendScript"}
+  illustrator:  {app: Adobe Illustrator, branch: studio/illustrator, status: ready,
+                 open: "connects by itself when Illustrator starts", script: "ExtendScript"}
+  blender:      {app: Blender, branch: studio/blender, status: ready,
+                 open: "connects by itself when Blender starts", script: "Python; has bpy, C, D, scene"}
+  cinema4d:     {app: Maxon Cinema 4D, branch: studio/cinema4d, status: ready,
+                 open: "connects by itself when Cinema 4D starts", script: "Python; has c4d, doc, op",
+                 native: {url: "http://127.0.0.1:5556/mcp"}}
+  houdini:      {app: SideFX Houdini, branch: studio/houdini, status: ready,
+                 open: "connects by itself when Houdini starts", script: "Python; has hou"}
+# Unreal 5.9 and later bring their own MCP with toolsets for everything; no Claude plugin needed. `native`: worker_module/native.py
+  unreal:       {app: Unreal Engine, status: built in, native: {url: "http://127.0.0.1:8000/mcp"},
+                 open: "connects by itself when Unreal (5.9 or later) starts, if 'Auto Start Server' is on in Editor Preferences > Model Context Protocol", script: "Python; has unreal"}

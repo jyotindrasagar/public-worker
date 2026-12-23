@@ -1,0 +1,49 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTING: who gets which work.
+# The dispatcher picks the first worker in a kind's chain that is enabled,
+# reachable, strong enough for the task's complexity, and meets the needs
+# (vision / private). If it fails, it falls through to the next one.
+#
+# complexity (set by Claude for each task):
+#   1 trivial    rename, format, extract a field
+#   2 easy       boilerplate, docstrings, simple drafts
+#   3 medium     a function or feature with clear spec, summaries, test generation
+#   4 hard       multi-file feature, research, design decisions inside a spec
+#   5 critical   architecture, tricky bugs, anything that's hard to verify → Claude keeps it
+# A worker is only used if  worker.strength >= complexity - 1
+# ─────────────────────────────────────────────────────────────────────────────
+
+claude_keeps:            # never delegated, whatever the routing says
+  - complexity >= 5
+  - writing or changing rules
+  - final review and applying changes
+  - anything the user marked as high priority and hard to check
+
+lead_only:              # never delegated: these act on the user's accounts (AGENTS.md)
+  - web_action           # post, message, comment, like, follow, click inside an account, buy
+
+chains:
+  # kind              ordered preference
+  web_research:       [muse, gemini, openrouter, muse_api, google_ai, xai]   # read-only: search and read pages
+  boilerplate:        [muse, local, groq, swarm, nvidia, gemini, cerebras]
+  format:             [local, groq, swarm]
+  rename:             [local, groq, swarm]
+  docstring:          [local, groq, swarm]
+  extract:            [local, groq, swarm, nvidia, gemini, cerebras, mistral]
+  classify:           [local, groq, swarm]
+  check:              [local, groq, swarm, gemini, cerebras]
+  draft:              [muse, groq, swarm, local, gemini, cerebras, muse_api, mistral, xai]
+  content:            [muse, swarm, groq, gemini, local, muse_api, xai]
+  translate:          [groq, swarm, nvidia, gemini, google_ai, mistral]
+  test_gen:           [muse, swarm, nvidia, openrouter, gemini, deepseek, local, codex, muse_api]
+  implement:          [muse, gemini, openrouter, nvidia, deepseek, cursor, swarm, codex, claude, muse_api, anthropic, openai, google_ai, xai]
+  refactor:           [muse, gemini, openrouter, deepseek, cursor, codex, claude, anthropic, openai]
+  research:           [muse, gemini, openrouter, muse_api, claude, openai, anthropic, google_ai, xai]
+  summarize_large:    [muse, gemini, openrouter, muse_api, google_ai, anthropic, openai]
+  review_assist:      [muse, gemini, openrouter, deepseek, codex, claude, anthropic, openai]
+  vision:             [gemini]
+  video_plan:         [gemini, swarm]
+
+defaults:
+  unknown_kind:       [muse, swarm, groq, gemini, local]
+  max_retries:        2          # retries with feedback before Claude takes over

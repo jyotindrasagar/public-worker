@@ -1,0 +1,5 @@
+# Where work goes: project files, renders, exports, training data. Set your own folder in config/workspace.local.yaml.
+# With a folder set, the tools save there by default and refuse to put work on the drive Windows is on.
+folder: ""
+# Warn when a drive has less free space than this, in GB. Example: {C: 350}
+keep_free_gb: {}

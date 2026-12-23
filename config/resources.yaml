@@ -1,0 +1,31 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# LOCAL RESOURCES: how the module shares your GPU and CPU (values suit a 10 GB card).
+# Applies to every LOCAL model: Ollama (Qwen 3.5), Parakeet, Cohere Transcribe,
+# Qwen3-ASR, the WhisperX aligner. Cloud workers (Gemini, the free swarm, APIs)
+# use none of this and run in parallel freely.
+# ─────────────────────────────────────────────────────────────────────────────
+
+local:
+  idle_unload_s: 120        # a model unloads this many seconds after its last use
+  ollama_keep_alive: "2m"   # sent with every Ollama call (Ollama's own default is 5 minutes)
+  # Ollama is started on demand as a hidden server (ollama.exe serve, ~50 MB idle), never the
+  # desktop app (several GB of RAM) and never at Windows startup.
+  ollama_exe: '%LOCALAPPDATA%\Programs\Ollama\ollama.exe'
+  ollama_idle_exit_s: 300   # the server closes after 5 idle minutes (no model loaded)
+  ollama_env:               # one model at a time; models on another drive: OLLAMA_MODELS in config/resources.local.yaml
+    OLLAMA_FLASH_ATTENTION: '1'
+    OLLAMA_KV_CACHE_TYPE: q8_0
+    OLLAMA_NO_CLOUD: '1'
+    OLLAMA_MAX_LOADED_MODELS: '1'
+    OLLAMA_NUM_PARALLEL: '1'
+    OLLAMA_KEEP_ALIVE: 2m
+  vram_reserve_mb: 1500     # always leave this much VRAM for Premiere / Resolve / Blender
+  lease_timeout_s: 1800     # how long a local job waits for the GPU before giving up
+  # When a DIFFERENT local model needs the GPU, every idle model is unloaded at once
+  # (no waiting out idle_unload_s). A busy model finishes its job first: the new job
+  # queues for the GPU, then switches. idle_unload_s only applies when nothing else asks.
+  switch_policy: evict_idle_on_switch
+
+# Order of work inside one instance: finish every file's stage before the next stage,
+# so each model loads once per batch (audio -> words -> cross-check -> timing -> edit).
+batching: stage_major
