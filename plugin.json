@@ -1,0 +1,15 @@
+{
+ "app": "houdini",
+ "kind": "houdini",
+ "needs": "Houdini",
+ "folder": "claude_studio",
+ "reload": "restart Houdini",
+ "files": [
+  "python3.13libs/uiready.py",
+  "python3.13libs/claude_studio_houdini.py",
+  "plugin.json"
+ ],
+ "core": [
+  "door.py"
+ ]
+}
