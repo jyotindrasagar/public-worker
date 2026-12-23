@@ -1,0 +1,5 @@
+# 3D libraries on this PC: folders with asset packs, .blend libraries, photo textures, skies. Set your own in config/library.local.yaml.
+# Libraries registered in Blender (Preferences, File Paths, Asset Libraries) are found by themselves. Poly Haven and ambientCG need nothing.
+folders: []
+# Online sources that may be used: [polyhaven, ambientcg]
+online: [polyhaven, ambientcg]

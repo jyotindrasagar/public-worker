@@ -36,7 +36,9 @@ The plugins listen on `127.0.0.1` only, with a new random token each time.
 Describe a thing, and Claude builds it from short lines, one per part, as normal editable Blender modifiers, in your open Blender or
 without a window. It checks its own work (closed solids, sizes, floating parts), looks at it from several sides, unwraps and bakes the
 textures, and exports glb and fbx at real size for Unreal. Renders can come out in layers (object with alpha, reflections, depth...)
-for After Effects and Premiere. Looks you want to reuse become your own scenes: copy `templates/scene.py` to `Learned/3D scenes/`.
+for After Effects and Premiere. There is also age for materials (rust, moss, dirt, snow), houses,
+organic shapes from clay, scattering, ready lights and camera moves, toon and ink looks, and rebuilding from a photo. One search covers the 3D
+libraries on your PC (add folders in `config/library.local.yaml`) and the free ones online (powered by Poly Haven and ambientCG). Looks you want to reuse become your own scenes: copy `templates/scene.py` to `Learned/3D scenes/`.
 
 ## Optional parts
 | Part | Install | What it does |
